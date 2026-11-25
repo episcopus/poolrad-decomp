@@ -13,6 +13,10 @@ first goes up when an update makes you start over or change hardware, the second
   as drive 0 is enough: the game loads by itself. The folder also holds `STARTUP.CFG.example`, a one-line configuration that mounts `POOL.DSK` as
   drive 0.
 
+### Changed
+- CoCo SDC file: the folder's README has the steps for VCC (the SD card is a folder there, and `STARTUP.CFG` mounts `POOL.DSK` as drive 0), and says the
+  build loads and saves on VCC 2.1.9.3 for Windows.
+
 ### Fixed
 - Starting the game from a BASIC program (an `AUTOEXEC.BAS`, a menu, an autostart) no longer ends with `?SN ERROR`. The loader put part of the game
   where the running program's text is; it now loads that part elsewhere and moves it into place once loading is done. Typing `LOADM"POOL":EXEC` at the
