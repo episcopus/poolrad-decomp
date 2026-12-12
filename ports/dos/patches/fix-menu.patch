@@ -1,3 +1,16 @@
+--- a/OVL15.PAS
++++ b/OVL15.PAS
+@@ -1148,7 +1148,9 @@
+   Key := ' ';
+   while (EndCamp = 0) and not (Key in [KeyNone, 'E']) do
+   begin
+-    Key := ReadPromptChoice('Camp: ', CampMenuText, TitleColor, WordColor, HotColor, 1, 1, ExtKey);
++    { the ports' menu with Fix is 35 characters: after the title 'Camp: ' it would run past the 40th column,
++      so it has no title, as the adventure menu (the location line says CAMPING) }
++    Key := ReadPromptChoice('', CampMenuText, TitleColor, WordColor, HotColor, 1, 1, ExtKey);
+     if ExtKey <> 0 then
+     begin
+       UpdateSelectedCharacter(Key);
 --- a/POOLVARS.PAS
 +++ b/POOLVARS.PAS
 @@ -921,8 +921,9 @@
@@ -6,8 +19,8 @@
    { Globals of the camp unit ovl15 (whitepaper 5.22). }
 -  { 'Save View Magic Rest Alter Exit': the Camp menu MakeCamp shows (ovl15:1F06) }
 -  CampMenuText: string[40] = 'Save View Magic Rest Alter Exit';
-+  { 'Save View Magic Rest Alter Exit': the Camp menu MakeCamp shows (ovl15:1F06); the DOS port adds Fix
-+    (patches fix-command and fix-menu, FixParty) }
++  { 'Save View Magic Rest Alter Exit': the Camp menu MakeCamp shows (ovl15:1F06); the DOS and CoCo 3 ports
++    add Fix (patches fix-command and fix-menu, FixParty) and show it without the title 'Camp: ' }
 +  CampMenuText: string[40] = 'Save View Magic Rest Alter Fix Exit';
    { 'Cast Memorize Scribe Display Rest Exit': the camp Magic menu (ovl15:1429) }
    CampMagicMenuText: string[40] = 'Cast Memorize Scribe Display Rest Exit';

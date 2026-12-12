@@ -66,7 +66,8 @@ add the name to `patches/series`. A speed patch lives in `patches/speed/` and mu
 
 ### The Fix command
 
-F in the Camp menu runs cycles until nothing is left to do:
+F in the Camp menu runs cycles until nothing is left to do (the menu line `Save View Magic Rest Alter Fix Exit` has no
+`Camp:` title, as the adventure menu has none: with it the line would be 41 characters on a screen of 40):
 
 1. Every member who has Cure Light Wounds memorized casts it on the member missing the most hit points, as long
    as someone is wounded (the spell's own handler: 1d8, "is fully healed" or "is partially healed"; nothing is
