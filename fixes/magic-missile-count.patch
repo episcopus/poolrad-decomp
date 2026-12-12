@@ -1,0 +1,25 @@
+--- a/OVL22.PAS
++++ b/OVL22.PAS
+@@ -798,16 +798,19 @@
+ { ovl22:1439 (e23). Cast handler of spell 15, Magic Missile (SpellHandlers[15]; InitSpellHandlers fills the
+   table, whitepaper 5.22.2): the caster level from SpellCasterLevel gives one missile per two levels, so
+   it deals RollDiceCounted(Level div 2, 4) (a d4 per missile, its count kept in LastDiceCount) plus Level div 2
+-  (one point per missile) to the chosen targets, with no message. Reads CastingSpell. }
++  (one point per missile) to the chosen targets, with no message. Reads CastingSpell.
++  Fix of the original (fixes/magic-missile-count.patch): Level div 2 rounds down, so a first-level magic-user's
++  Magic Missile fired no missile and did no damage, and every odd level lost one. The missiles are now one per two
++  levels rounded up (one at levels 1 and 2, two at 3 and 4, three at 5 and 6), as the AD&D spell gives. }
+ procedure CastMagicMissile;
+ const
+   LevelsPerMissile = 2;           { one magic missile per two caster levels }
+   MissileSides = 4;               { each missile does 1d4, plus 1 per missile }
+   DamageKind = 8;                 { DealDamage's kind for the missiles (as Cause Light Wounds, ovl22:10A7) }
+ var
+-  Level: Byte;                    { the caster level, SpellCasterLevel(CastingSpell) }
++  Level: Byte;                    { the caster level, SpellCasterLevel(CastingSpell) plus 1, so div 2 rounds up }
+ begin
+-  Level := SpellCasterLevel(CastingSpell);
++  Level := SpellCasterLevel(CastingSpell) + 1;
+   ApplySpellToTargets(CastingSpell, 0, 0,
+     RollDiceCounted(Level div LevelsPerMissile, MissileSides) + Level div LevelsPerMissile,
+     DamageKind, '');

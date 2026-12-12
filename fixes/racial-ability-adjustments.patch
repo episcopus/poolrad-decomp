@@ -1,0 +1,20 @@
+--- a/OVL16.PAS
++++ b/OVL16.PAS
+@@ -358,6 +358,8 @@
+   QUIRK ovl16:1236: the racial roll adjustments (race 1 +1 Con -1 Cha, 2 +1 Dex -1 Con, 5 -1 Str
+   +1 Dex, 6 +1 Str +1 Con -2 Cha) test RaceIndex, the loop variable of the race menu, which is 7
+   after that loop, not the chosen race, so they never apply.
++  Fix of the original (fixes/racial-ability-adjustments.patch): the adjustments now test the chosen race
++  (NewCharacter^.Race), so a dwarf, elf, halfling or half-orc gets the race's roll changes the rules give.
+   QUIRK ovl16:0FF3: the maximum-age rule has no case for ClassCombo $A (Cleric/Ranger); no race offers
+   it, so its age would stay 0. }
+ procedure CreateCharacter;
+@@ -713,7 +715,7 @@
+       for RollAttempt := 1 to AbilityRollCount do
+       begin
+         AbilityRoll := RollDice(AbilityDiceCount, AbilityDiceSides);
+-        case RaceIndex of
++        case NewCharacter^.Race of
+           RaceDwarf:
+             case AbilityIndex of
+               ConstitutionIndex: Inc(AbilityRoll);

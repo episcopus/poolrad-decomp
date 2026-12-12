@@ -2,7 +2,11 @@
 
 /* 08AE:0000. The time of day in hundredths of a second since midnight (Dos.GetTime).
      QUIRK 08AE:0033: Minute * 6000 and Second * 100 are Word products, so the minutes term
-     wraps above 10 minutes; only the hours term is a Longint product. */
+     wraps above 10 minutes; only the hours term is a Longint product.
+     Fix of the original (fixes/clock-minutes.patch): the hours and minutes are counted as minutes of the day (a Word, at
+     most 1439) and multiplied as a LongInt, so a sound's wait no longer ends at once when the minutes wrap. This form is
+     shorter than the original's, so the unit's segment, and the data segment after it, keep their places (the sound
+     driver keeps its variables in its own code segment, not in DGROUP). */
 s32 TimeInHundredths(void)
 {
   POOL_TRACE("TimeInHundredths");
@@ -12,7 +16,7 @@ s32 TimeInHundredths(void)
   u16 Second = 0;
   u16 Sec100 = 0;
   rtl_GetTime(&Hour, &Minute, &Second, &Sec100);
-  Result = (((Hour * HundredthsPerHour) + (Minute * HundredthsPerMinute)) + (Second * HundredthsPerSecond)) + Sec100;
+  Result = (u16)(((((u16)((Hour * 60) + Minute)) * 6000) + (Second * HundredthsPerSecond)) + Sec100);
   return Result;
 }
 

@@ -134,18 +134,18 @@ void ArithmeticCommand(void)
      (Random(n) gives 0 to n-1). The roll is written with WriteVmWord to the script address the
      second operand names. The Trunc keeps the Real conversion of the roll that the original makes
      (0AF8:119A, 119E); it changes nothing for a whole number. QUIRK ovl03:024D: a first operand of
-     255 is not raised, so the roll can only be 0 to 254. */
+     255 is not raised, so the roll can only be 0 to 254.
+     Fix of the original (fixes/ecl-rand-damage.patch): Range is a Word, so a first operand of 255 rolls 0 to 255 like
+     every other value. */
 void RandomCommand(void)
 {
   POOL_TRACE("RandomCommand");
-  u8 Range = 0;
+  u16 Range = 0;
   u8 Roll = 0;
   u16 Target = 0;
   DecodeOperands(2);
   Range = OperandValue(1);
-  if (Range < 0xFF) {
-    Range++;
-  }
+  Range++;
   Target = MakeWord(OperandLow[2], OperandHigh[2]);
   Roll = rtl_trunc((double)rtl_Random(Range));
   WriteVmWord(Target, Roll);
@@ -723,7 +723,9 @@ void StoreIndexedWordCommand(void)
      Dec(EclPC) backs EclPC up one byte. The lines are built as a TMenuLine list (NewMenuList), each
      holding its text (at most 40 characters) and a cleared Flag29. QUIRK ovl03:0F08: AskListMenu
      leaves the chosen line in Menu (its var parameter), so FreeMenuList frees from that line on
-     and the lines before it stay allocated [I]. The window is cleared afterwards. */
+     and the lines before it stay allocated [I]. The window is cleared afterwards.
+     Fix of the original (fixes/menu-leaks.patch): the whole list is freed from MenuHead, so a script's list menu no
+     longer leaves the lines above the chosen one on the heap. */
 void ChooseFromListCommand(void)
 {
   POOL_TRACE("ChooseFromListCommand");
@@ -763,7 +765,7 @@ void ChooseFromListCommand(void)
   /* the list starts one row below GlyphRow, where ShowPagedText left the cursor */
   AskListMenu(Empty, Empty, MenuTitleColor, MenuTextColor, MenuHotColor, EclTextLeft, (s16)(GlyphRow + 1), EclTextRight, EclTextBottom, Menu, 0, &Redraw, &Choice, &Menu);
   WriteVmWord(Target, Choice);
-  FreeMenuList(&Menu);
+  FreeMenuList(&MenuHead);
   ClearRect(EclTextLeft, EclTextTop, EclTextRight, EclTextBottom);
 }
 
@@ -1196,7 +1198,10 @@ void SelectCaseCommand(void)
      10; 91 to 94 gives 'I', 95 to 97 ']' and 98 to 100 'M'. Roll2 of 48 or 49 keeps the Code of the
      previous roll (QUIRK ovl03:1BB7). Chance 61 to 85 gives '=', 86 to 92 '>', 93 to 98 a d16 gives 'G',
      'F', 'T', 'N', 'O', '\' or 'C' for 1 to 7, 8 or 9, 10, 11 or 12, 13 or 14, 15 and 16, and 99 or 100
-     gives 'E'. */
+     gives 'E'.
+     Fix of the original (fixes/treasure-rolls.patch): a Roll2 of 48 or 49 now gives ';', as 45 does, instead of the
+     previous roll's Code (or, on the first roll, whatever the frame held), as Curse of the Azure Bonds does (its
+     AddLootCommand's else arm). Codes 48 and 49 are name words, not item types. */
 void AddLootCommand(void)
 {
   POOL_TRACE("AddLootCommand");
@@ -1477,6 +1482,10 @@ void AddLootCommand(void)
                 Code = 'M';
                 break;
               }
+              default:
+              {
+                Code = ';';
+              }
               }
               break;
             }
@@ -1612,7 +1621,11 @@ void AddLootCommand(void)
      member of the party (the list PartyListHead, followed through TCharacter.Next, +$104). Operand 2 is the
      percentage Percent: each member's money is scaled by (100 - Percent) / 100 (ScaleMoney), and each item
      is lost on a d100 roll at most Percent (LoseItems). Operand 2 is read a second time for the chance, the
-     same value unless the operand is a variable that changed. Operand 3 is decoded and not read. */
+     same value unless the operand is a variable that changed. Operand 3 is decoded and not read.
+     Fix of the original (fixes/rob-item-chance.patch): the item chance is now operand 3, as the scripts were written:
+     their ROB commands give it apart from the money share (ECL2 block 20 at B42F, ROB 1, 50, 0, takes half the money
+     and no item; ECL1 block 18 at AB0F, ROB 1, 10, 10; ECL6 block 28 at A14E, ROB 1, 100, 255, takes everything), and
+     the original lost items at the money's percentage. Curse of the Azure Bonds reads operand 3 (its ovl02:1F76). */
 void LoseMoneyAndItemsCommand(void)
 {
   POOL_TRACE("LoseMoneyAndItemsCommand");
@@ -1627,7 +1640,7 @@ void LoseMoneyAndItemsCommand(void)
   Mode = OperandValue(1);
   Percent = OperandValue(2);
   Factor = ((double)((s16)(100 - Percent)) / (double)100);
-  Chance = OperandValue(2);
+  Chance = OperandValue(3);
   if (Mode == 0) {
     ScaleMoney(Factor, SelectedCharacter);
     LoseItems(Chance, SelectedCharacter);
@@ -2028,7 +2041,14 @@ void PauseCommand(void)
      64 or more hits. DamageWithMessage (ovl07:20CC) does the damage. Then PartyDestroyed is 1 unless a member has
      Flag10D (combat participation) set; when it is 1 the window 'The END!' shows 'The entire party is killed!'
      and the game waits 3 seconds. The selected character is restored and 'press <enter>/<return> to continue'
-     is shown. Purpose unknown: which events use it. */
+     is shown. Purpose unknown: which events use it.
+     Fix of the original (fixes/ecl-rand-damage.patch): with bit 7 clear the bits above the low five keep the meanings
+     they have in the saving-throw mode instead of counting as hits: the number of hits is the low five bits, bit 6
+     gives every member one hit (in place of random members) and bit 5 a hit that RollBeatsResistance does not stop. A
+     saving-throw kind past the five SavingThrows (5 to 7, or 6 and 7 for the selected character) is the last one
+     (spells). No DAMAGE of the game's scripts sets bit 6 or bit 5 without bit 7 or names those kinds, so the scripts
+     as shipped play as before; the command no longer deals 64 or more hits or reads past the record for a script that
+     does. */
 void DamagePartyCommand(void)
 {
   POOL_TRACE("DamagePartyCommand");
@@ -2067,6 +2087,13 @@ void DamagePartyCommand(void)
   if (((Flags & TrapSavingThrowBit)) != 0) {
     SaveBonus = (Flags & TrapBonusMask);
     SaveKind_ = (Resistance & TrapKindMask);
+    if (((Resistance & TrapSelectedBit)) != 0) {
+      if (SaveKind_ > 5) {
+        SaveKind_ = 5;
+      }
+    } else if (SaveKind_ > DamagePartyCommand_LastSaveKind) {
+      SaveKind_ = DamagePartyCommand_LastSaveKind;
+    }
     if (WholePartyHit) {
       while (Who != 0) {
         if (((Flags & TrapUnsavedBit)) != 0) {
@@ -2099,24 +2126,34 @@ void DamagePartyCommand(void)
   } else {
     /* QUIRK ovl03:2775: bit 7 clear, so Flags is the number of hits, counted per bit: bit 6 (and bit 5)
        adds to it here, and when bit 6 is set MemberNumber was not rolled above. */
-    {
-      u8 limit = Flags;
-      if (1 <= limit) {
-        I = 1;
-        for (;;) {
-            Who = PartyListHead;
-            MemberNumber = RollDice(1, (u8)(*FPD(TGameVars (*), GameVars2))[830]);
-            Step = 1;
-            while (Step < MemberNumber) {
-              Who = (*FPD(TCharacter (*), Who)).Next;
-              Step++;
-            }
-            if (RollBeatsResistance(Who, Resistance)) {
-              DamageWithMessage(Damage, Who);
-            }
-            Damage = RollDice(DamageDice, DamageSides) + DamageBonus;
-          if (I == limit) break;
-          I++;
+    if (WholePartyHit) {
+      while (Who != 0) {
+        if (((((Flags & TrapUnsavedBit)) != 0)) || RollBeatsResistance(Who, Resistance)) {
+          DamageWithMessage(Damage, Who);
+        }
+        Damage = RollDice(DamageDice, DamageSides) + DamageBonus;
+        Who = (*FPD(TCharacter (*), Who)).Next;
+      }
+    } else {
+      {
+        u8 limit = (Flags & TrapBonusMask);
+        if (1 <= limit) {
+          I = 1;
+          for (;;) {
+              Who = PartyListHead;
+              MemberNumber = RollDice(1, (u8)(*FPD(TGameVars (*), GameVars2))[830]);
+              Step = 1;
+              while (Step < MemberNumber) {
+                Who = (*FPD(TCharacter (*), Who)).Next;
+                Step++;
+              }
+              if (((((Flags & TrapUnsavedBit)) != 0)) || RollBeatsResistance(Who, Resistance)) {
+                DamageWithMessage(Damage, Who);
+              }
+              Damage = RollDice(DamageDice, DamageSides) + DamageBonus;
+            if (I == limit) break;
+            I++;
+          }
         }
       }
     }
@@ -2160,14 +2197,17 @@ void RedrawAreaViewCommand(void)
      amount, and AdvanceGameClock advances the game clock by that many units of digit 1 (the digit the camp's
      rest, RunRestPeriod in ovl20, advances in steps of 5). QUIRK ovl03:2AC1: Amount is passed to
      OperandValue as the operand number before the routine has set it, so the operand read is whatever
-     byte the frame held on entry; the compiled code does exactly this. */
+     byte the frame held on entry; the compiled code does exactly this.
+     Fix of the original (fixes/passtime-operand.patch): the amount is now operand 1, the command's only operand. The one
+     PASSTIME of the scripts (ECL7 block 17 at 9D37) passed whatever operand the stale byte named. Curse of the Azure
+     Bonds reads its operands properly (its ovl02:2CDA). */
 void PassTimeCommand(void)
 {
   POOL_TRACE("PassTimeCommand");
   u8 Amount = 0;
   u8 Unused = 0;
   DecodeOperands(1);
-  Amount = OperandValue(Amount);
+  Amount = OperandValue(1);
   AdvanceGameClock(Amount, 1);
 }
 
@@ -2256,7 +2296,18 @@ void AddComputerMemberCommand(void)
      the value and when it runs out of slots. QUIRK ovl03:2C03: Found is tested before the routine sets it, so
      the search runs only when that stack byte is zero. QUIRK ovl03:2C03: the two target addresses are kept as
      bytes (the high byte of each operand address is lost). QUIRK ovl03:2C03: the scan runs past the 21 entries
-     of Spells, through the record bytes after them. */
+     of Spells, through the record bytes after them.
+     Fix of the original (fixes/findspell.patch): the only script that uses the command is the locked cabinet of the
+     Kovel Mansion (ECL3 block 14 at 9ECA: FINDSPELL 31 (Knock), [6E7D], [6E7E]; then 'NO ONE IN THE PARTY HAS THE KNOCK
+     SPELL!' when the slot is 255, else SELCHAR [6E7E] and SETTABLE 0, [6B20], [6E7D], which clears the script address
+     $6B20 + slot, Spells[slot + 1] (SetCharacterVar, ovl07:0A74)). With the results written to the wrong addresses
+     and Found unset, CAST KNOCK opened the lock whether anyone had Knock or not, named the first member and wiped one of
+     his spell bytes. Now: Found starts False and every member is searched, Spells[1..20] and then Spells[0], until one
+     has the value; operand 2 receives the slot that script address $6B20 + slot names (the index less 1), or
+     NoSpellSlot when no member has it, and operand 3 the 0-based position of that member, as SELCHAR counts. A spell
+     found only in Spells[0], which no script address reaches, is first swapped with Spells[1] (the order of the
+     memorized spells only orders the spell list). Both addresses are words. Curse of the Azure Bonds made the same
+     corrections to the walk and the addresses (its ovl02:2E33). */
 void FindMemorizedSpellCommand(void)
 {
   POOL_TRACE("FindMemorizedSpellCommand");
@@ -2265,28 +2316,37 @@ void FindMemorizedSpellCommand(void)
   u8 Count = 0;
   PCharacter Member = 0;
   u8 Found = 0;
-  u8 SlotAddr = 0;
-  u8 CountAddr = 0;
+  u16 SlotAddr = 0;
+  u16 CountAddr = 0;
   DecodeOperands(3);
   Value = OperandValue(1);
   SlotAddr = MakeWord(OperandLow[2], OperandHigh[2]);
   CountAddr = MakeWord(OperandLow[3], OperandHigh[3]);
-  I = 1;
+  Found = 0;
+  I = NoSpellSlot;
   Count = 0;
   Member = PartyListHead;
   while (((Member != 0)) && (!Found)) {
-    do {
-      if ((*FPD(TCharacter (*), Member)).Spells[I] == Value) {
-        Found = 1;
-      } else if (I <= SpellScanLast) {
-        I++;
-      } else {
-        I = NoSpellSlot;
-        Found = 1;
-      }
-    } while (!(Found));
-    Member = (*FPD(TCharacter (*), Member)).Next;
-    Count++;
+    I = FindMemorizedSpellCommand_FirstVmSpellSlot;
+    while (((I <= FindMemorizedSpellCommand_LastSpellSlot)) && (((*FPD(TCharacter (*), Member)).Spells[I] != Value))) {
+      I++;
+    }
+    if (I <= FindMemorizedSpellCommand_LastSpellSlot) {
+      Found = 1;
+    } else if ((*FPD(TCharacter (*), Member)).Spells[0] == Value) {
+      (*FPD(TCharacter (*), Member)).Spells[0] = (*FPD(TCharacter (*), Member)).Spells[1];
+      (*FPD(TCharacter (*), Member)).Spells[1] = Value;
+      I = FindMemorizedSpellCommand_FirstVmSpellSlot;
+      Found = 1;
+    } else {
+      Member = (*FPD(TCharacter (*), Member)).Next;
+      Count++;
+    }
+  }
+  if (Found) {
+    I = I - FindMemorizedSpellCommand_FirstVmSpellSlot;
+  } else {
+    I = NoSpellSlot;
   }
   WriteVmWord(SlotAddr, I);
   WriteVmWord(CountAddr, Count);

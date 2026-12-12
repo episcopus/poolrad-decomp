@@ -1,0 +1,32 @@
+--- a/OVL21.PAS
++++ b/OVL21.PAS
+@@ -761,7 +761,10 @@
+   stored in a local), and a kept gem adds no weight.
+   Fix of the original (fixes/appraise-enter-keeps.patch): at "You can : Sell Keep" only the K key kept the gem or jewel;
+   Enter returned #13 and sold it even with Keep highlighted. Enter now takes the highlighted word (PromptWordChoice;
+-  the second word is Keep). }
++  the second word is Keep).
++  Fix of the original (fixes/appraise-keep-first-item.patch): a kept gem or jewel was linked after the last item, but
++  a character with no items only had it stored in the local Last, so it was lost (and its memory with it). It now
++  becomes the first item. Its weight needs nothing more: RecalcCombatValues, run after each choice, counts it. }
+ procedure AppraiseGems(var Redraw: Byte);
+ var
+   GemsText: String40;
+@@ -862,7 +865,7 @@
+               NewItem^.HiddenNames := 0;
+               Last := SelectedCharacter^.Items;
+               if Last = nil then
+-                Last := NewItem
++                SelectedCharacter^.Items := NewItem
+               else
+               begin
+                 while Last^.Next <> nil do
+@@ -921,7 +924,7 @@
+               NewItem^.HiddenNames := 0;
+               Last := SelectedCharacter^.Items;
+               if Last = nil then
+-                Last := NewItem
++                SelectedCharacter^.Items := NewItem
+               else
+               begin
+                 while Last^.Next <> nil do

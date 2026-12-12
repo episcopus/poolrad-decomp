@@ -1,0 +1,28 @@
+--- a/OVL24.PAS
++++ b/OVL24.PAS
+@@ -141,7 +141,13 @@
+ { ovl24:02FA (e3). Runs the hooks of one kind of event for Who: each kind (0..$13) has a fixed list
+   of affect ids whose handlers (RunAffectHook) may change the roll in progress (AttackRoll,
+   SaveRoll, DamageAmount, HookAffectId). This unit uses kinds 6, 9, $A, $C, $D and $10; other
+-  units call it with 7, $F and $13. QUIRK ovl24:02FD: 4 bytes of frame nothing uses. }
++  units call it with 7, $F and $13. QUIRK ovl24:02FD: 4 bytes of frame nothing uses.
++  Fix of the original (fixes/protection-from-evil-to-hit.patch): Protection from Evil and from Good (affects $08, $2D
++  and $09, $2E; ShiftAttackToSaveVsEvil and ShiftAttackToSaveVsGood, ovl12:0377 and 03AC) run on hook $B, before
++  the attack, and on the save hook $C. Their -2 to the attacker's roll was lost: RollToHit rolls AttackRoll anew after
++  hook $B (ResolveCombatantAttacks, ovl13:1406), so only the +2 to saves worked. They now run on the target hook $10
++  too, after the roll; the AttackRoll they change on hook $B is still overwritten, and the SaveRoll they raise on hook
++  $10 is set anew by the next SavingThrow. }
+ procedure RunAffectHooks(Kind: Byte; Who: PCharacter);
+ var
+   Unused: Pointer;              { QUIRK ovl24:02FD: the frame has 4 bytes nothing uses }
+@@ -323,6 +329,10 @@
+         RunAffectHook(Who, $2F);
+         RunAffectHook(Who, $30);
+         RunAffectHook(Who, $59);
++        RunAffectHook(Who, $08);
++        RunAffectHook(Who, $09);
++        RunAffectHook(Who, $2D);
++        RunAffectHook(Who, $2E);
+       end;
+     $11:
+       begin

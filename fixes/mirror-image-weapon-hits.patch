@@ -1,0 +1,19 @@
+--- a/OVL12.PAS
++++ b/OVL12.PAS
+@@ -770,10 +770,14 @@
+   one image may take it: with 1d(Data+1) (Data counts the images [I]) above 1, CastingSpell not 0 and SpellAppliedToArea 0,
+   CancelPendingHook(0) drops the damage, Who shows "lost an image" at row CombatMessageRow (ShowCharacterMessage) and Data goes
+   down by one. When no image is left (Data 0) affect AffectImages is removed. A roll of 1 lets the hit through
+-  [I]. Runs for affect $1C (id 28, InitAffectHandlers [V]). }
++  [I]. Runs for affect $1C (id 28, InitAffectHandlers [V]).
++  Fix of the original (fixes/mirror-image-weapon-hits.patch): the handler runs on the weapon damage hook (kind 5,
++  RollAttackDamage) and on DealDamage's (kind 6), but the original takes a hit only while a spell is being cast
++  (CastingSpell > 0), so the images never stopped a melee or missile hit and soaked only single-target damage
++  spells. The images now take any hit except an area spell's, the test Champions of Krynn uses (its ovl12:0A2F). }
+ procedure ImageAbsorbsHit(Who: PCharacter; Affect: PAffect; Mode: Byte);
+ begin
+-  if (RollDice(1, Affect^.Data + 1) > 1) and (CastingSpell > 0) and (SpellAppliedToArea = 0) then
++  if (RollDice(1, Affect^.Data + 1) > 1) and not ((CastingSpell > 0) and (SpellAppliedToArea <> 0)) then
+   begin
+     CancelPendingHook(0);
+     ShowCharacterMessage(Who, 'lost an image', CombatMessageRow, True);

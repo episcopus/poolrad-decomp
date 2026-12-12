@@ -829,7 +829,13 @@ void UseItem(PMenuLine Item, u8 (*Done))
      the rest goes to PooledMoney[PlatinumKind]. Parameter: Item. Globals: SelectedCharacter (the seller),
      SheetCharacter (the item line FormatItemLine draws at ovl19:1D55), PooledMoney. Side effects: messages, the
      window rows 21 and 22 (cleared at the end). QUIRK ovl19:1D1A: the test for kind $49 is followed by a test of the
-     same kind for $1C, so the $1C branch (ovl19:1D46, the stack offer without the division) is never taken. */
+     same kind for $1C, so the $1C branch (ovl19:1D46, the stack offer without the division) is never taken.
+     Fix of the original (fixes/sell-stack-price.patch): every stack was offered a twentieth of its parts (7 Gold
+     Statuettes 87 gp together, 1,750 gp one by one), and since HalveItem copies the Value to both halves, arrows split
+     into single arrows sold for twenty times the stack (a money machine). The test meant the arrows ($49) and quarrels
+     ($1C), whose Value is that of a bundle of 20 (the shop's 20 Silver Arrows cost 20 gp): they are now offered Count
+     twentieths of the offer for any count, so splitting no longer pays, and any other stack its Count times the offer,
+     what its parts fetch one by one. The offer is worked out in a LongInt and kept within a Word. */
 void SellItem(PMenuLine Item)
 {
   POOL_TRACE("SellItem");
@@ -837,19 +843,25 @@ void SellItem(PMenuLine Item)
   u16 Platinum = 0;
   u16 Gold = 0;
   u16 Room = 0;
+  s32 StackOffer = 0;
   u8 ts1[256];
   u8 ts2[256];
   Offer = 0;
   if ((*FPD(TMenuLine (*), Item)).Value > 0) {
     Offer = ((*FPD(TMenuLine (*), Item)).Value / 2);
   }
-  if ((*FPD(TMenuLine (*), Item)).Count > 1) {
-    if (!(((((*FPD(TMenuLine (*), Item)).ItemType == SellItem_ItemKindSlot11)) && (((*FPD(TMenuLine (*), Item)).ItemType == SellItem_ItemKindSlot12))))) {
-      Offer = (((u16)(Offer * (*FPD(TMenuLine (*), Item)).Count)) / SellItem_StackDivisor);
-    } else {
-      Offer = Offer * (*FPD(TMenuLine (*), Item)).Count;
+  StackOffer = Offer;
+  if ((((*FPD(TMenuLine (*), Item)).ItemType == SellItem_ItemKindSlot11)) || (((*FPD(TMenuLine (*), Item)).ItemType == SellItem_ItemKindSlot12))) {
+    if ((*FPD(TMenuLine (*), Item)).Count > 0) {
+      StackOffer = (((s32)Offer * (*FPD(TMenuLine (*), Item)).Count) / SellItem_StackDivisor);
     }
+  } else if ((*FPD(TMenuLine (*), Item)).Count > 1) {
+    StackOffer = (s32)Offer * (*FPD(TMenuLine (*), Item)).Count;
   }
+  if (StackOffer > 0xFFFF) {
+    StackOffer = 0xFFFF;
+  }
+  Offer = StackOffer;
   FormatItemLine((s32)SheetCharacter, Item, 0, 0, 0, 0);
   ShowPagedText(SellItem_MessageLeft, SellItem_MessageTop, SellItem_MessageRight, SellItem_MessageBottom, SellItem_MessageColor, 1, rtl_str_cat(ts2, 4, (const u8 *const[]){S("\016I'll give you "), WordToText(ts1, Offer), S("\026 gold pieces for your "), (*FPD(TMenuLine (*), Item)).Text}));
   if (AskYesNo(S("\016Is It a Deal\077 "), 13, 10, 15) == 'Y') {

@@ -26,14 +26,23 @@ void AddCarriedWeight(PCharacter Who, u16 Amount)
 
 /* ovl21:0054. Tests whether Who would be overloaded carrying Amount more: True when the carried
      weight plus Amount exceeds the most Who may carry, with Room set to what still fits; False with
-     Room 0 otherwise. */
+     Room 0 otherwise.
+     Fix of the original (fixes/overloaded-coin-room.patch): Room is a Word, so for a character already over his limit
+     (his Strength fell when an Enlarge or Strength spell ended) CarryLimit - CarriedWeight wrapped to about 65,000.
+     GivePlatinum then gave him the whole amount and put more into the pool than it was given (money from nothing), the
+     shop's sale paid him in full, and a coin count could wrap. Room is now 0 for such a character, as in Champions of
+     Krynn (its ovl21:006D); ShareMoney's remainder loop below takes the same care. */
 u8 WouldOverload(PCharacter Who, u16 Amount, u16 (*Room))
 {
   POOL_TRACE("WouldOverload");
   u8 Result = 0;
   if ((u16)((*FPD(TCharacter (*), Who)).CarriedWeight + Amount) > CarryLimit(Who)) {
     Result = 1;
-    (*Room) = CarryLimit(Who) - (*FPD(TCharacter (*), Who)).CarriedWeight;
+    if ((*FPD(TCharacter (*), Who)).CarriedWeight >= CarryLimit(Who)) {
+      (*Room) = 0;
+    } else {
+      (*Room) = CarryLimit(Who) - (*FPD(TCharacter (*), Who)).CarriedWeight;
+    }
   } else {
     Result = 0;
     (*Room) = 0;
@@ -198,7 +207,10 @@ u16 ReadAmount(u16 Max, const u8 *Prompt_in, u8 Color)
 }
 
 /* ovl21:044C. Hands Amount coins of money kind Kind from Giver to Taker, moving their weight
-     with them (but see the quirk); when Taker cannot carry that much more it shows "Overloaded" and nothing moves. */
+     with them (but see the quirk); when Taker cannot carry that much more it shows "Overloaded" and nothing moves.
+     Fix of the original (fixes/trade-coin-weight.patch): the coins' weight now goes to Taker. The original added it back
+     to Giver, so the giver's load never dropped and the taker's never grew, and repeated trades could load a character
+     past his limit; Curse of the Azure Bonds made the same correction (its ovl21:046B). */
 void TransferMoney(PCharacter (*Giver), PCharacter (*Taker), u16 Amount, s8 Kind)
 {
   POOL_TRACE("TransferMoney");
@@ -208,7 +220,7 @@ void TransferMoney(PCharacter (*Giver), PCharacter (*Taker), u16 Amount, s8 Kind
     (*FPD(TCharacter (*), (*Taker))).Money[Kind] = (*FPD(TCharacter (*), (*Taker))).Money[Kind] + Amount;
     /* QUIRK ovl21:04DB: the weight is added back to Giver, not to Taker: Giver's weight ends
        unchanged and Taker's does not grow */
-    AddCarriedWeight((*Giver), Amount);
+    AddCarriedWeight((*Taker), Amount);
   } else {
     ShowFlashMessage(S("\012Overloaded"));
   }
@@ -268,7 +280,9 @@ u8 CountSharers(void)
      jewelry down to copper, as far as his load allows, plus one coin of the remainder when it fits;
      what he cannot carry goes back to the remainder. The remainders are then handed out to whoever
      can still carry them (any member), and what is left stays in the pool; MoneyInPool says whether any
-     money is left there. */
+     money is left there.
+     Fix of the original (fixes/overloaded-coin-room.patch): the remainder loop's Room wrapped like WouldOverload's for a
+     member already over his limit, who then took every leftover coin; such a member now takes none. */
 void ShareMoney(void)
 {
   POOL_TRACE("ShareMoney");
@@ -337,7 +351,11 @@ void ShareMoney(void)
           if (Remainder[Kind] > 0) {
             Who = PartyListHead;
             while (Who != 0) {
-              Room = CarryLimit(Who) - (*FPD(TCharacter (*), Who)).CarriedWeight;
+              if ((*FPD(TCharacter (*), Who)).CarriedWeight >= CarryLimit(Who)) {
+                Room = 0;
+              } else {
+                Room = CarryLimit(Who) - (*FPD(TCharacter (*), Who)).CarriedWeight;
+              }
               if (Room > 0) {
                 if (Remainder[Kind] > Room) {
                   (*FPD(TCharacter (*), Who)).Money[Kind] = (*FPD(TCharacter (*), Who)).Money[Kind] + Room;
@@ -469,7 +487,8 @@ s8 MoneyKindOfLine(const u8 *Line_in, u8 (*Name)[256])
      the pooled amount) and gives it to the selected character (TakeFromPool); repeats while money is
      left in the pool, until the list is left without a choice. Updates MoneyInPool.
      QUIRK ovl21:0D5C: Count is incremented for every listed kind but never set or read.
-     QUIRK ovl21:0EA3: leaving the list without a choice does not free the menu lines. */
+     QUIRK ovl21:0EA3: leaving the list without a choice does not free the menu lines.
+     Fix of the original (fixes/menu-leaks.patch): leaving the list frees its lines too. */
 void TakeMoney(void)
 {
   POOL_TRACE("TakeMoney");
@@ -520,6 +539,7 @@ void TakeMoney(void)
     Head = List;
     Key = ChooseFromList(S("\023Select type of coin"), S("\000"), 0xD, 0xA, 0xF, 2, 2, 0xF, 8, List, 1, &Redraw, &Choice, &Chosen);
     if (((Chosen == 0)) || ((Key == 0x00))) {
+      FreeMenuList(&Head);
       Done = 1;
     } else {
       Done = 0;
@@ -622,7 +642,14 @@ s8 RollItemBonus(void)
      chosen by type and a die roll (names, weight, value, affects, bonus 1, 2 for row $61).
      QUIRK ovl21:10D5: type $15 on a 5 of a d5 takes the row at $90, one word before the row at $91.
      QUIRK ovl21:1753: type $4E rolls 2..4, so its row 1 choice is never taken and a 4 takes no row.
-     QUIRK ovl21:17A6: type $47 rolls a d11; 11 takes no row. */
+     QUIRK ovl21:17A6: type $47 rolls a d11; 11 takes no row.
+     Fix of the original (fixes/treasure-rolls.patch): the three quirks above. A javelin's 5 takes row $69, the Javelin
+     of Lightning, which no roll reached ($90 reads as a $69 with its digits swapped; the row at $90 straddles two rows
+     and gave an item called "of"). A wand rolls a d3, so the Wand of Lightning (row $31) can drop and no wand is blank.
+     A potion rolls a d10, so none is blank. Each die is rolled as often as before.
+     Fix of the original (fixes/extra-healing-name.patch): row 1, the Extra Healing potion, names its parts "Extra",
+     "of", "Potion", so it read "Potion of Extra" once identified. The table lives in the data segment, so the item is
+     renamed here instead: "Potion Extra Healing", as the placed potions read (ITEM1.DAX block 6, ITEM2.DAX block 5). */
 void BuildTreasureItem(u8 Kind, TMenuLine (*Item))
 {
   POOL_TRACE("BuildTreasureItem");
@@ -712,7 +739,7 @@ void BuildTreasureItem(u8 Kind, TMenuLine (*Item))
         {
           Roll = RollDice(1, 5);
           if (Roll == 5) {
-            Row = 0x90;
+            Row = BuildTreasureItem_JavelinOfLightningRow;
           }
           w1->NameNum[2] = 0x15;
           w1->NameNum[1] = w1->Plus + 0xA1;
@@ -1107,7 +1134,7 @@ void BuildTreasureItem(u8 Kind, TMenuLine (*Item))
       }
       case 0x4E:
       {
-        Roll = RollDice(1, 3) + 1;
+        Roll = RollDice(1, 3);
         switch (Roll) {
         case 1:
         {
@@ -1144,7 +1171,7 @@ void BuildTreasureItem(u8 Kind, TMenuLine (*Item))
       }
       case 0x47:
       {
-        Roll = RollDice(1, 0xB);
+        Roll = RollDice(1, 10);
         switch (Roll) {
         case 1:
         case 2:
@@ -1212,6 +1239,10 @@ void BuildTreasureItem(u8 Kind, TMenuLine (*Item))
             }
           }
         }
+        if (Row == BuildTreasureItem_ExtraHealingRow) {
+          w1->NameNum[0] = BuildTreasureItem_HealingName;
+          w1->NameNum[1] = BuildTreasureItem_ExtraName;
+        }
         w1->Plus = 1;
         w1->PlusSave = 1;
         if (Row == 0x61) {
@@ -1243,7 +1274,13 @@ void BuildTreasureItem(u8 Kind, TMenuLine (*Item))
      or, when he can carry it and has fewer than 16 items, kept as an item of type $46 with that value.
      Repeats until Exit or nothing is left; Redraw is 1 unless there was nothing to appraise.
      QUIRK ovl21:1E74, 21C7: a character with no items does not get the kept gem (the new item is only
-     stored in a local), and a kept gem adds no weight. */
+     stored in a local), and a kept gem adds no weight.
+     Fix of the original (fixes/appraise-enter-keeps.patch): at "You can : Sell Keep" only the K key kept the gem or jewel;
+     Enter returned #13 and sold it even with Keep highlighted. Enter now takes the highlighted word (PromptWordChoice;
+     the second word is Keep).
+     Fix of the original (fixes/appraise-keep-first-item.patch): a kept gem or jewel was linked after the last item, but
+     a character with no items only had it stored in the local Last, so it was lost (and its memory with it). It now
+     becomes the first item. Its weight needs nothing more: RecalcCombatValues, run after each choice, counts it. */
 void AppraiseGems(u8 (*Redraw))
 {
   POOL_TRACE("AppraiseGems");
@@ -1463,6 +1500,9 @@ void AppraiseGems(u8 (*Redraw))
             MustSell = 0;
           }
           Key = ReadPromptChoice(S("\012You can : "), SellMenu, 0xD, 0xA, White_OVL21, 1, 0, &ExtKey);
+          if (((Key == 0x0D)) && ((PromptWordChoice == 2))) {
+            Key = 'K';
+          }
           if (((Key == 'K')) && !MustSell) {
             NewItem = rtl_getmem(63);
             rtl_FillChar((void *)&(*FPD(TMenuLine (*), NewItem)), 63, 0);
@@ -1477,7 +1517,7 @@ void AppraiseGems(u8 (*Redraw))
             (*FPD(TMenuLine (*), NewItem)).HiddenNames = 0;
             Last = (*FPD(TCharacter (*), SelectedCharacter)).Items;
             if (Last == 0) {
-              Last = NewItem;
+              (*FPD(TCharacter (*), SelectedCharacter)).Items = NewItem;
             } else {
               while ((*FPD(TMenuLine (*), Last)).Next != 0) {
                 Last = (*FPD(TMenuLine (*), Last)).Next;
@@ -1637,6 +1677,9 @@ void AppraiseGems(u8 (*Redraw))
             MustSell = 0;
           }
           Key = ReadPromptChoice(S("\012You can : "), SellMenu, 0xD, 0xA, White_OVL21, 1, 0, &ExtKey);
+          if (((Key == 0x0D)) && ((PromptWordChoice == 2))) {
+            Key = 'K';
+          }
           if (((Key == 'K')) && !MustSell) {
             NewItem = rtl_getmem(63);
             rtl_FillChar((void *)&(*FPD(TMenuLine (*), NewItem)), 63, 0);
@@ -1651,7 +1694,7 @@ void AppraiseGems(u8 (*Redraw))
             (*FPD(TMenuLine (*), NewItem)).HiddenNames = 0;
             Last = (*FPD(TCharacter (*), SelectedCharacter)).Items;
             if (Last == 0) {
-              Last = NewItem;
+              (*FPD(TCharacter (*), SelectedCharacter)).Items = NewItem;
             } else {
               while ((*FPD(TMenuLine (*), Last)).Next != 0) {
                 Last = (*FPD(TMenuLine (*), Last)).Next;

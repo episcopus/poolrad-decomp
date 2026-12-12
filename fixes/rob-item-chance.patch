@@ -1,0 +1,24 @@
+--- a/OVL03.PAS
++++ b/OVL03.PAS
+@@ -1428,7 +1428,11 @@
+   member of the party (the list PartyListHead, followed through TCharacter.Next, +$104). Operand 2 is the
+   percentage Percent: each member's money is scaled by (100 - Percent) / 100 (ScaleMoney), and each item
+   is lost on a d100 roll at most Percent (LoseItems). Operand 2 is read a second time for the chance, the
+-  same value unless the operand is a variable that changed. Operand 3 is decoded and not read. }
++  same value unless the operand is a variable that changed. Operand 3 is decoded and not read.
++  Fix of the original (fixes/rob-item-chance.patch): the item chance is now operand 3, as the scripts were written:
++  their ROB commands give it apart from the money share (ECL2 block 20 at B42F, ROB 1, 50, 0, takes half the money
++  and no item; ECL1 block 18 at AB0F, ROB 1, 10, 10; ECL6 block 28 at A14E, ROB 1, 100, 255, takes everything), and
++  the original lost items at the money's percentage. Curse of the Azure Bonds reads operand 3 (its ovl02:1F76). }
+ procedure LoseMoneyAndItemsCommand;
+ var
+   Mode: Byte;
+@@ -1443,7 +1447,7 @@
+   Mode := OperandValue(1);
+   Percent := OperandValue(2);
+   Factor := (100 - Percent) / 100;
+-  Chance := OperandValue(2);
++  Chance := OperandValue(3);
+   if Mode = 0 then
+   begin
+     ScaleMoney(Factor, SelectedCharacter);

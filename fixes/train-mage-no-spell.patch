@@ -1,0 +1,22 @@
+--- a/OVL16.PAS
++++ b/OVL16.PAS
+@@ -1193,6 +1193,9 @@
+   (+$33..+$6A), so index 0 is the byte at +$32, HpMax, and HpMax becomes 1 before the hit-point
+   gain is added (range checks are off in this build). Whether Listed = 0 can be reached is for
+   ChooseSpellFromList (ovl19) to say.
++  Fix of the original (fixes/train-mage-no-spell.patch): a magic-user who rises with no spell left to learn ends the
++  list with Listed = 0 and ChosenSpell 0, and HpMax became 1 (the current hit points then stood above it until the
++  next heal; seen in the oracle). The spell is now marked known only when one was chosen.
+   QUIRK ovl16:2C9D: Experience := NewExperience (the cut to one below the level after next) runs before the refusals
+   ('We do not train that class here', 'Not Enough Experience') and before the 'Do you wish to train?' confirmation, so
+   opening Train with enough experience for two levels lowers the experience even when the player declines or is
+@@ -1360,7 +1363,8 @@
+       until (ChosenSpell > 0) or (Listed = 0);
+       { QUIRK ovl16:2F95: also runs if Listed = 0 chose no spell, then ChosenSpell 0 writes HpMax
+         (+$32) because KnownSpells is declared [1..$38], so index 0 is the byte below it }
+-      KnownSpells[ChosenSpell] := 1;
++      if ChosenSpell > 0 then
++        KnownSpells[ChosenSpell] := 1;
+     end;
+     HpRoll := RollHitPoints(SelectedCharacter, AllowedBits);
+     HpGain := HpRoll div TrainedCount;

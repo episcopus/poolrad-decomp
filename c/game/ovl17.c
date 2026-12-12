@@ -387,7 +387,12 @@ void LoadCharacterFile(const u8 *FileName_in, PCharacter Who, u8 SavedGame, u8 U
      two random nibble pairs from RollDice(1, 6), and Figure[4] is $C4. Then it loads MON<set>SPC.DAX
      and MON<set>ITM.DAX block Kind and copies their 9-byte affect and 63-byte item records out of the
      buffer (the offset advances to the block size) into GetMem chains. Sets OpenNoPrompt while the lists are
-     read and flushes the keyboard. Called by ovl07 LoadCharacter and AddMonsterToParty. */
+     read and flushes the keyboard. Called by ovl07 LoadCharacter and AddMonsterToParty.
+     Fix of the original (fixes/bracers-ac2.patch): a pair of bracers named "AC 2" is given the +8 that name means. The
+     shaman's pair (MON7ITM.DAX block 43, the nomad camp) carries +6 and so gave AC 4, the AC of the Bracers AC 4, though
+     it is worth 24,000 gp; the random treasure pairs each name with its bonus (BuildTreasureItem, ovl21: +4 AC 6,
+     +6 AC 4, +8 AC 2) and every other pair in the data agrees. The data files are left as they are: the record is
+     corrected as it is loaded. */
 void LoadMonster(u8 Kind, farptr Who)
 {
   POOL_TRACE("LoadMonster");
@@ -480,6 +485,9 @@ void LoadMonster(u8 Kind, farptr Who)
     do {
       rtl_Move((void *)&(*FPD(TByteArray_RES07 (*), Block))[Offset], (void *)&(*FPD(TMenuLine (*), Item)), 63);
       (*FPD(TMenuLine (*), Item)).Next = 0;
+      if ((((*FPD(TMenuLine (*), Item)).ItemType == LoadMonster_BracersType)) && (((*FPD(TMenuLine (*), Item)).NameNum[1] == LoadMonster_BracersAC2Name))) {
+        (*FPD(TMenuLine (*), Item)).Plus = LoadMonster_BracersAC2Plus;
+      }
       Offset += 63;
       if (Offset < Size) {
         (*FPD(TMenuLine (*), Item)).Next = rtl_getmem(63);

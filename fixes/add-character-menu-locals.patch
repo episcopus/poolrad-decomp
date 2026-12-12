@@ -1,0 +1,35 @@
+--- a/OVL16.PAS
++++ b/OVL16.PAS
+@@ -1398,7 +1398,10 @@
+   never assigns (whatever the previous frame left there).
+   QUIRK ovl16:3263: the loop end test `Count > MaxPlayerMembers - 1` reads Count, which is assigned only inside the
+   branch of Enter or A on a line that does not yet start with '*'; Next, Prev or a line that already starts with '*'
+-  reach the test with Count never set (first pass) or stale; kept. }
++  reach the test with Count never set (first pass) or stale; kept.
++  Fix of the original (fixes/add-character-menu-locals.patch): the call passes WithExit 0 (the prompt words 'Add Exit'
++  already hold Exit; a stale nonzero byte showed Exit twice), and Count starts at 0, so Next, Prev or a line already
++  added no longer end the menu by a stale value; an add still counts the party's player-run members before it decides. }
+ procedure AddSavedCharacters;
+ const
+   MaxPlayerMembers = 6;         { the menu stops once six player-run members are in the party }
+@@ -1412,7 +1415,7 @@
+   Who: PCharacter;              { [bp-0x10]: the party list walk }
+   Choice: Integer;              { [bp-0x12]: ChooseFromList's var Choice }
+   Key: Char;                    { [bp-0x13]: the key ChooseFromList returned }
+-  WithExit: Byte;               { [bp-0x14]: ChooseFromList's WithExit (QUIRK: never assigned) }
++  WithExit: Byte;               { [bp-0x14]: ChooseFromList's WithExit (QUIRK: never assigned; the fix passes 0) }
+   Redraw: Byte;                 { [bp-0x15]: ChooseFromList's var Redraw }
+   Count: Byte;                  { [bp-0x16]: the player-run members found in the party list }
+ begin
+@@ -1422,9 +1425,10 @@
+   Choice := 0;
+   Selected := List;
+   Redraw := 1;
++  Count := 0;
+   repeat
+     Key := ChooseFromList('Add a character: ', 'Add Exit', $D, $A, $F, 1, 2, $26, $16,
+-      List, WithExit, Redraw, Choice, Selected);
++      List, 0, Redraw, Choice, Selected);
+     if (Key = KeyEnter) or (Key = KeyAdd) then
+       if Selected^.Text[1] <> '*' then
+       begin

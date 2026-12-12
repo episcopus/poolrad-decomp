@@ -88,7 +88,11 @@ u8 AnyMemberHasClassLevel(s8 Which)
      the first one whose lock answers the DoorKindAt cell test with 3 (or another value,
      below): each lock type wants its own 1d6/1d8 roll (RollDice), setting Done on success
      and clearing DoorMenuFlags[0] on some failures. On success it sets the icon bits like Pick
-     and returns 1, else 0. */
+     and returns 1, else 0.
+     Fix of the original (fixes/bash-giant-strength.patch): the ordinary lock's case stops at Strength 18 and has no
+     else, so a member with Strength 19 or more (a Potion of Giant Strength) could never bash it, though 18/00 gets 5 in 6
+     and the harder lock's table goes up to 25. Strength 19 to 23 now get 7 in 8 (1d8, as 24 gets on the harder lock) and
+     24 and 25 always succeed. */
 u8 DoBash(void)
 {
   POOL_TRACE("DoBash");
@@ -332,6 +336,23 @@ u8 DoBash(void)
               break;
             }
             }
+            break;
+          }
+          case 19:
+          case 20:
+          case 21:
+          case 22:
+          case 23:
+          {
+            if (RollDice(1, 8) <= 7) {
+              Done = 1;
+            }
+            break;
+          }
+          case 0x18:
+          case 0x19:
+          {
+            Done = 1;
             break;
           }
           }

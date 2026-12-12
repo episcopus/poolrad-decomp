@@ -1,0 +1,32 @@
+--- a/OVL21.PAS
++++ b/OVL21.PAS
+@@ -758,7 +758,10 @@
+   or, when he can carry it and has fewer than 16 items, kept as an item of type $46 with that value.
+   Repeats until Exit or nothing is left; Redraw is 1 unless there was nothing to appraise.
+   QUIRK ovl21:1E74, 21C7: a character with no items does not get the kept gem (the new item is only
+-  stored in a local), and a kept gem adds no weight. }
++  stored in a local), and a kept gem adds no weight.
++  Fix of the original (fixes/appraise-enter-keeps.patch): at "You can : Sell Keep" only the K key kept the gem or jewel;
++  Enter returned #13 and sold it even with Keep highlighted. Enter now takes the highlighted word (PromptWordChoice;
++  the second word is Keep). }
+ procedure AppraiseGems(var Redraw: Byte);
+ var
+   GemsText: String40;
+@@ -842,6 +845,8 @@
+               MustSell := False;
+             end;
+             Key := ReadPromptChoice('You can : ', SellMenu, $0D, $0A, White, 1, 0, ExtKey);
++            if (Key = #13) and (PromptWordChoice = 2) then
++              Key := 'K';
+             if (Key = 'K') and not MustSell then
+             begin
+               New(NewItem);
+@@ -899,6 +904,8 @@
+               MustSell := False;
+             end;
+             Key := ReadPromptChoice('You can : ', SellMenu, $0D, $0A, White, 1, 0, ExtKey);
++            if (Key = #13) and (PromptWordChoice = 2) then
++              Key := 'K';
+             if (Key = 'K') and not MustSell then
+             begin
+               New(NewItem);

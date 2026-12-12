@@ -1,0 +1,49 @@
+--- a/OVL21.PAS
++++ b/OVL21.PAS
+@@ -75,13 +75,21 @@
+ end;
+ { ovl21:0054. Tests whether Who would be overloaded carrying Amount more: True when the carried
+   weight plus Amount exceeds the most Who may carry, with Room set to what still fits; False with
+-  Room 0 otherwise. }
++  Room 0 otherwise.
++  Fix of the original (fixes/overloaded-coin-room.patch): Room is a Word, so for a character already over his limit
++  (his Strength fell when an Enlarge or Strength spell ended) CarryLimit - CarriedWeight wrapped to about 65,000.
++  GivePlatinum then gave him the whole amount and put more into the pool than it was given (money from nothing), the
++  shop's sale paid him in full, and a coin count could wrap. Room is now 0 for such a character, as in Champions of
++  Krynn (its ovl21:006D); ShareMoney's remainder loop below takes the same care. }
+ function WouldOverload(Who: PCharacter; Amount: Word; var Room: Word): Boolean;
+ begin
+   if Who^.CarriedWeight + Amount > CarryLimit(Who) then
+   begin
+     WouldOverload := True;
+-    Room := CarryLimit(Who) - Who^.CarriedWeight;
++    if Who^.CarriedWeight >= CarryLimit(Who) then
++      Room := 0
++    else
++      Room := CarryLimit(Who) - Who^.CarriedWeight;
+   end
+   else
+   begin
+@@ -261,7 +269,9 @@
+   jewelry down to copper, as far as his load allows, plus one coin of the remainder when it fits;
+   what he cannot carry goes back to the remainder. The remainders are then handed out to whoever
+   can still carry them (any member), and what is left stays in the pool; MoneyInPool says whether any
+-  money is left there. }
++  money is left there.
++  Fix of the original (fixes/overloaded-coin-room.patch): the remainder loop's Room wrapped like WouldOverload's for a
++  member already over his limit, who then took every leftover coin; such a member now takes none. }
+ procedure ShareMoney;
+ var
+   Who: PCharacter;
+@@ -319,7 +329,10 @@
+       Who := PCharacter(PartyListHead);
+       while Who <> nil do
+       begin
+-        Room := CarryLimit(Who) - Who^.CarriedWeight;
++        if Who^.CarriedWeight >= CarryLimit(Who) then
++          Room := 0
++        else
++          Room := CarryLimit(Who) - Who^.CarriedWeight;
+         if Room > 0 then
+           if Remainder[Kind] > Room then
+           begin

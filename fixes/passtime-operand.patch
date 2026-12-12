@@ -1,0 +1,22 @@
+--- a/OVL03.PAS
++++ b/OVL03.PAS
+@@ -1885,14 +1885,17 @@
+   amount, and AdvanceGameClock advances the game clock by that many units of digit 1 (the digit the camp's
+   rest, RunRestPeriod in ovl20, advances in steps of 5). QUIRK ovl03:2AC1: Amount is passed to
+   OperandValue as the operand number before the routine has set it, so the operand read is whatever
+-  byte the frame held on entry; the compiled code does exactly this. }
++  byte the frame held on entry; the compiled code does exactly this.
++  Fix of the original (fixes/passtime-operand.patch): the amount is now operand 1, the command's only operand. The one
++  PASSTIME of the scripts (ECL7 block 17 at 9D37) passed whatever operand the stale byte named. Curse of the Azure
++  Bonds reads its operands properly (its ovl02:2CDA). }
+ procedure PassTimeCommand;
+ var
+   Amount: Byte;
+   Unused: Byte;                 { QUIRK ovl03:2AC1: a byte of the frame nothing uses }
+ begin
+   DecodeOperands(1);
+-  Amount := OperandValue(Amount);
++  Amount := OperandValue(1);
+   AdvanceGameClock(Amount, 1);
+ end;
+ { ovl03:2AEB. ECL command 51 (dispatcher ovl03:2F2D, CurrentOpcode 33h): starts a new line of text. The

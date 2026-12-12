@@ -1,0 +1,44 @@
+--- a/RES03.PAS
++++ b/RES03.PAS
+@@ -50,13 +50,17 @@
+ 
+ { 08AE:0000. The time of day in hundredths of a second since midnight (Dos.GetTime).
+   QUIRK 08AE:0033: Minute * 6000 and Second * 100 are Word products, so the minutes term
+-  wraps above 10 minutes; only the hours term is a Longint product. }
++  wraps above 10 minutes; only the hours term is a Longint product.
++  Fix of the original (fixes/clock-minutes.patch): the hours and minutes are counted as minutes of the day (a Word, at
++  most 1439) and multiplied as a LongInt, so a sound's wait no longer ends at once when the minutes wrap. This form is
++  shorter than the original's, so the unit's segment, and the data segment after it, keep their places (the sound
++  driver keeps its variables in its own code segment, not in DGROUP). }
+ function TimeInHundredths: Longint;
+ var
+   Hour, Minute, Second, Sec100: Word;
+ begin
+   GetTime(Hour, Minute, Second, Sec100);
+-  TimeInHundredths := Hour * HundredthsPerHour + Minute * HundredthsPerMinute +
++  TimeInHundredths := (Hour * 60 + Minute) * LongInt(HundredthsPerMinute) +
+     Second * HundredthsPerSecond + Sec100;
+ end;
+ 
+--- a/RES06.PAS
++++ b/RES06.PAS
+@@ -495,13 +495,17 @@
+   overflowed minute and the clock falls back within the hour (QUIRK 0709:0C75); Second * 100 can
+   never overflow (at most 5900), so 0709:0C85 is harmless. Callers compare deadlines with
+   GameClock >= Limit, so a wrap can miss a deadline set just before it or pass one at once.
+-  Called by WaitKeyOrTimeout, ShowTitleScreen, AnimateFinalPicture and ReadPromptChoice. }
++  Called by WaitKeyOrTimeout, ShowTitleScreen, AnimateFinalPicture and ReadPromptChoice.
++  Fix of the original (fixes/clock-minutes.patch): Minute * 6000 is a LongInt product, so the clock runs on through
++  every minute of the hour (from 0:11 on, the original's fell back by 65536 hundredths: a prompt's picture froze
++  for most of 11 minutes, or a timeout ended at once). Curse of the Azure Bonds made every term a LongInt (its
++  04CE:0988). }
+ function GameClock: Longint;
+ var
+   Hour, Minute, Second, Sec100: Word;
+ begin
+   GetTime(Hour, Minute, Second, Sec100);
+-  GameClock := Hour * 360000 + Minute * 6000 + Second * 100 + Sec100;
++  GameClock := Hour * 360000 + LongInt(Minute) * 6000 + Second * 100 + Sec100;
+ end;
+ { 0709:0CAB. Clears the whole screen to 0 by video adapter (the VideoAdapter global):
+   0 fills the two text-scanline banks ($BA00 then $B800), 1 draws the full 40 by 25 cell screen

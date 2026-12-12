@@ -488,7 +488,13 @@ u8 ProcessMemorizedSpell(PCharacter Who, u8 (*Handled))
      When Handled is 0, it marks the first pending spell known, calls ConsumeScrollSpell to consume it, redraws the
      rest-time line and reports "has scribed" through ShowSpellMessage; Handled becomes 1. When already handled, it
      returns the level of the next pending scroll spell, or 0. Reads Who^.Items and SpellTable; changes
-     Who^.KnownSpells, the scroll and Handled; also changes the screen. */
+     Who^.KnownSpells, the scroll and Handled; also changes the screen.
+     Fix of the original (fixes/scribe-several-scrolls.patch): when the scribed spell was the scroll's last,
+     ConsumeScrollSpell frees the scroll (RemoveInventoryItem clears its Next first), and the original went on reading the
+     freed record: the walk stopped there, a pending spell on a later scroll was not found, and AdvanceRestStudies set the
+     member's study counter to 0, which its next Dec turned into 255 (the next spell about 21 hours later, past the
+     planned rest). Once a spell is scribed the routine now looks for the next pending spell from the first item again,
+     by calling itself with Handled 1, and never reads the consumed scroll. */
 u8 ProcessPendingScribedSpell(PCharacter Who, u8 (*Handled))
 {
   POOL_TRACE("ProcessPendingScribedSpell");
@@ -513,6 +519,8 @@ u8 ProcessPendingScribedSpell(PCharacter Who, u8 (*Handled))
             ShowRestTime(0);
             ShowSpellMessage(Who, S("\013has scribed"), SpellNumber);
             (*Handled) = 1;
+            Result = ProcessPendingScribedSpell(Who, &(*Handled));
+            return Result;
           }
         }
         SpellIndex++;

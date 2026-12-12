@@ -1,0 +1,32 @@
+--- a/OVL21.PAS
++++ b/OVL21.PAS
+@@ -547,10 +547,16 @@
+   Fix of the original (fixes/treasure-rolls.patch): the three quirks above. A javelin's 5 takes row $69, the Javelin
+   of Lightning, which no roll reached ($90 reads as a $69 with its digits swapped; the row at $90 straddles two rows
+   and gave an item called "of"). A wand rolls a d3, so the Wand of Lightning (row $31) can drop and no wand is blank.
+-  A potion rolls a d10, so none is blank. Each die is rolled as often as before. }
++  A potion rolls a d10, so none is blank. Each die is rolled as often as before.
++  Fix of the original (fixes/extra-healing-name.patch): row 1, the Extra Healing potion, names its parts "Extra",
++  "of", "Potion", so it read "Potion of Extra" once identified. The table lives in the data segment, so the item is
++  renamed here instead: "Potion Extra Healing", as the placed potions read (ITEM1.DAX block 6, ITEM2.DAX block 5). }
+ procedure BuildTreasureItem(Kind: Byte; var Item: TMenuLine);
+ const
+   JavelinOfLightningRow = $69;
++  ExtraHealingRow = 1;          { the row of the Extra Healing potion }
++  HealingName = $B9;            { the item name words "Healing" and "Extra" }
++  ExtraName = $BB;
+ var
+   Roll: Byte;
+   NumAffects: Byte;
+@@ -757,6 +763,11 @@
+     begin
+       for I := 0 to 2 do
+         NameNum[I + 1] := TreasureItemRows[Row + I];
++      if Row = ExtraHealingRow then
++      begin
++        NameNum[1] := HealingName;
++        NameNum[2] := ExtraName;
++      end;
+       Plus := 1;
+       PlusSave := 1;
+       if Row = $61 then

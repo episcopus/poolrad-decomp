@@ -98,7 +98,13 @@ void RunAffectHook(PCharacter Who, u8 AffectId)
 /* ovl24:02FA (e3). Runs the hooks of one kind of event for Who: each kind (0..$13) has a fixed list
      of affect ids whose handlers (RunAffectHook) may change the roll in progress (AttackRoll,
      SaveRoll, DamageAmount, HookAffectId). This unit uses kinds 6, 9, $A, $C, $D and $10; other
-     units call it with 7, $F and $13. QUIRK ovl24:02FD: 4 bytes of frame nothing uses. */
+     units call it with 7, $F and $13. QUIRK ovl24:02FD: 4 bytes of frame nothing uses.
+     Fix of the original (fixes/protection-from-evil-to-hit.patch): Protection from Evil and from Good (affects $08, $2D
+     and $09, $2E; ShiftAttackToSaveVsEvil and ShiftAttackToSaveVsGood, ovl12:0377 and 03AC) run on hook $B, before
+     the attack, and on the save hook $C. Their -2 to the attacker's roll was lost: RollToHit rolls AttackRoll anew after
+     hook $B (ResolveCombatantAttacks, ovl13:1406), so only the +2 to saves worked. They now run on the target hook $10
+     too, after the roll; the AttackRoll they change on hook $B is still overwritten, and the SaveRoll they raise on hook
+     $10 is set anew by the next SavingThrow. */
 void RunAffectHooks(u8 Kind, PCharacter Who)
 {
   POOL_TRACE("RunAffectHooks");
@@ -299,6 +305,10 @@ void RunAffectHooks(u8 Kind, PCharacter Who)
     RunAffectHook(Who, 0x2F);
     RunAffectHook(Who, 0x30);
     RunAffectHook(Who, 0x59);
+    RunAffectHook(Who, 0x8);
+    RunAffectHook(Who, 0x9);
+    RunAffectHook(Who, 0x2D);
+    RunAffectHook(Who, 0x2E);
     break;
   }
   case 0x11:

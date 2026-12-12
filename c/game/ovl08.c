@@ -363,7 +363,12 @@ void EndCombatRound(u8 (*Done))
      otherwise PartingShots and StepCombatant move the character, and a character whose Flag10D clears or
      for whom IsHelpless says so ends the turn (EndCombatTurn). Key #0 (Esc on the prompt) takes
      the move back: the saved moves, position (PlaceCombatant) and B9 return. Fewer than two half-moves
-     left become 0. */
+     left become 0.
+     Fix of the original (fixes/diagonal-step-parting-shots.patch): the original tests only the ground's cost against
+     the moves left, but StepCombatant (ovl13:0712) charges three half squares for a diagonal step and gives up when
+     fewer are left. With two half-moves left (Move Left = 1) a diagonal step therefore drew the parting shots of the
+     enemies next to the character (PartingShots), then did not move it and ended its moves. Such a step now says
+     Blocked, like ground that costs too much, so a straight step can still be taken. */
 void MoveCharacter(PCharacter Who, u8 (*Done))
 {
   POOL_TRACE("MoveCharacter");
@@ -462,7 +467,7 @@ void MoveCharacter(PCharacter Who, u8 (*Done))
           break;
         }
         }
-      } else if (CombatTiles[Ground].Cost > (*FPD(TCombatant (*), (*FPD(TCharacter (*), Who)).Combat)).Moves) {
+      } else if (((CombatTiles[Ground].Cost > (*FPD(TCombatant (*), (*FPD(TCharacter (*), Who)).Combat)).Moves)) || (((Dir & 1) && ((MoveCharacter_DiagonalStepCost > (*FPD(TCombatant (*), (*FPD(TCharacter (*), Who)).Combat)).Moves))))) {
         ShowFlashMessage(S("\007Blocked"));
       } else {
         PartingShots(Who, Dir);

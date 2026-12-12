@@ -1,0 +1,30 @@
+--- a/OVL12.PAS
++++ b/OVL12.PAS
+@@ -1063,16 +1063,24 @@
+   OgreTrollGiantNames[1..8]
+   that the target's name equals. Runs for affect $2F (id 47, InitAffectHandlers [V]); given to the dwarf and the gnome by
+   CreateCharacter [V]. QUIRK ovl12:11F9: it tests CreatureType and CombatSize of SelectedCharacter but the
+-  name of AttackTarget (Who's own last target), where the sibling handlers test the target for both [?]. }
++  name of AttackTarget (Who's own last target), where the sibling handlers test the target for both [?].
++  Fix of the original (fixes/dwarf-gnome-giant-bonus.patch): the handler runs on the target hook ($10, RollToHit) of the
++  dwarf or gnome being attacked, so SelectedCharacter is the attacker. The original compared the name of the dwarf's
++  own last target (a nil Target read through nil) and gave the -4 to any large humanoid attacker while that target
++  happened to be an ogre, troll or giant; its loop also read rows 6 to 8, which are the start of TurnUndeadTable. It
++  now compares the attacker's name with the five names, as the bugbear and gnoll twin below does; Curse of the Azure
++  Bonds rewrote the handler to test the attacker too (its ovl12:1153). AttackTarget is still set as before. }
+ procedure LowerAttackVsOgreTrollGiant(Who: PCharacter; Affect: PAffect; Mode: Byte);
++const
++  OgreTrollGiantNameRows = 5;   { OGRE, OGRE LEADER, TROLL, FIRE GIANT, HILL GIANT (POOLVARS OgreTrollGiantNames) }
+ var
+   I: Byte;                      { the name row 1..8 of OgreTrollGiantNames }
+ begin
+   AttackTarget := Who^.Combat^.Target;
+   if (SelectedCharacter^.CreatureType = CreatureHumanoid) and
+      ((SelectedCharacter^.CombatSize and CombatKindMask) = LargeFootprintKind) then
+-    for I := 1 to OgreTrollGiantNameCount do
+-      if AttackTarget^.Name = OgreTrollGiantNames[I] then
++    for I := 1 to OgreTrollGiantNameRows do
++      if SelectedCharacter^.Name = OgreTrollGiantNames[I] then
+         Dec(AttackRoll, AttackPenalty);
+ end;
+ { ovl12:1276. Affect handler (the AffectHandlers shape: Who, Affect and Mode; none is read, ovl24:0000). When the selected

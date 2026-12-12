@@ -1,0 +1,23 @@
+--- a/OVL21.PAS
++++ b/OVL21.PAS
+@@ -208,7 +208,10 @@
+   ReadAmount := Amount;
+ end;
+ { ovl21:044C. Hands Amount coins of money kind Kind from Giver to Taker, moving their weight
+-  with them (but see the quirk); when Taker cannot carry that much more it shows "Overloaded" and nothing moves. }
++  with them (but see the quirk); when Taker cannot carry that much more it shows "Overloaded" and nothing moves.
++  Fix of the original (fixes/trade-coin-weight.patch): the coins' weight now goes to Taker. The original added it back
++  to Giver, so the giver's load never dropped and the taker's never grew, and repeated trades could load a character
++  past his limit; Curse of the Azure Bonds made the same correction (its ovl21:046B). }
+ procedure TransferMoney(var Giver, Taker: PCharacter; Amount: Word; Kind: ShortInt);
+ begin
+   if Taker^.CarriedWeight + Amount <= CarryLimit(Taker) then
+@@ -218,7 +221,7 @@
+     Taker^.Money[Kind] := Taker^.Money[Kind] + Amount;
+     { QUIRK ovl21:04DB: the weight is added back to Giver, not to Taker: Giver's weight ends
+       unchanged and Taker's does not grow }
+-    AddCarriedWeight(Giver, Amount);
++    AddCarriedWeight(Taker, Amount);
+   end
+   else
+     ShowFlashMessage('Overloaded');

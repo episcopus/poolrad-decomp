@@ -1,0 +1,32 @@
+--- a/OVL16.PAS
++++ b/OVL16.PAS
+@@ -1199,7 +1199,10 @@
+   QUIRK ovl16:2C9D: Experience := NewExperience (the cut to one below the level after next) runs before the refusals
+   ('We do not train that class here', 'Not Enough Experience') and before the 'Do you wish to train?' confirmation, so
+   opening Train with enough experience for two levels lowers the experience even when the player declines or is
+-  refused; kept. }
++  refused; kept.
++  Fix of the original (fixes/train-xp-after-confirm.patch): the cut now comes after the player answers Y, so
++  declining, or being refused by a hall that does not train the class, no longer costs the experience. The refusals
++  read TrainableBits, worked out before the cut, so they answer as before. }
+ procedure TrainCharacter;
+ const
+   MessageColor = $E;           { yellow: the flash messages of the refusals }
+@@ -1296,8 +1299,6 @@
+                 NewExperience := ClassXp - 1;
+             end;
+       end;
+-    if NewExperience > 0 then
+-      Experience := NewExperience;
+     if StingCheat = 0 then
+     begin
+       if Byte(GameVars2^[TrainableClassesWord] and ClassBitMask) = 0 then
+@@ -1333,6 +1334,8 @@
+     if AskYesNo('Do you wish to train? ', PromptTitleColor, PromptWordColor,
+       PromptHotColor) <> 'Y' then
+       Exit;
++    if NewExperience > 0 then
++      Experience := NewExperience;
+     ShowFlashMessage('Congratulations...');
+     if StingCheat = 0 then
+       PayGold(TrainCost, SelectedCharacter);

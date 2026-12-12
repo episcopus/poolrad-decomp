@@ -1,0 +1,99 @@
+--- a/OVL03.PAS
++++ b/OVL03.PAS
+@@ -334,17 +334,18 @@
+   (Random(n) gives 0 to n-1). The roll is written with WriteVmWord to the script address the
+   second operand names. The Trunc keeps the Real conversion of the roll that the original makes
+   (0AF8:119A, 119E); it changes nothing for a whole number. QUIRK ovl03:024D: a first operand of
+-  255 is not raised, so the roll can only be 0 to 254. }
++  255 is not raised, so the roll can only be 0 to 254.
++  Fix of the original (fixes/ecl-rand-damage.patch): Range is a Word, so a first operand of 255 rolls 0 to 255 like
++  every other value. }
+ procedure RandomCommand;
+ var
+-  Range: Byte;
++  Range: Word;
+   Roll: Byte;
+   Target: Word;
+ begin
+   DecodeOperands(2);
+   Range := OperandValue(1);
+-  if Range < $FF then
+-    Inc(Range);
++  Inc(Range);
+   Target := MakeWord(OperandLow[2], OperandHigh[2]);
+   Roll := Trunc(Random(Range));
+   WriteVmWord(Target, Roll);
+@@ -1773,8 +1774,17 @@
+   64 or more hits. DamageWithMessage (ovl07:20CC) does the damage. Then PartyDestroyed is 1 unless a member has
+   Flag10D (combat participation) set; when it is 1 the window 'The END!' shows 'The entire party is killed!'
+   and the game waits 3 seconds. The selected character is restored and 'press <enter>/<return> to continue'
+-  is shown. Purpose unknown: which events use it. }
++  is shown. Purpose unknown: which events use it.
++  Fix of the original (fixes/ecl-rand-damage.patch): with bit 7 clear the bits above the low five keep the meanings
++  they have in the saving-throw mode instead of counting as hits: the number of hits is the low five bits, bit 6
++  gives every member one hit (in place of random members) and bit 5 a hit that RollBeatsResistance does not stop. A
++  saving-throw kind past the five SavingThrows (5 to 7, or 6 and 7 for the selected character) is the last one
++  (spells). No DAMAGE of the game's scripts sets bit 6 or bit 5 without bit 7 or names those kinds, so the scripts
++  as shipped play as before; the command no longer deals 64 or more hits or reads past the record for a script that
++  does. }
+ procedure DamagePartyCommand;
++const
++  LastSaveKind = 4;             { SavingThrows has kinds 0..4 }
+ var
+   Flags: Byte;
+   DamageDice: Byte;
+@@ -1812,6 +1822,13 @@
+   begin
+     SaveBonus := Flags and TrapBonusMask;
+     SaveKind := Resistance and TrapKindMask;
++    if (Resistance and TrapSelectedBit) <> 0 then
++    begin
++      if SaveKind > LastSaveKind + 1 then
++        SaveKind := LastSaveKind + 1;
++    end
++    else if SaveKind > LastSaveKind then
++      SaveKind := LastSaveKind;
+     if WholePartyHit then
+     begin
+       while Who <> nil do
+@@ -1840,20 +1857,29 @@
+   begin
+     { QUIRK ovl03:2775: bit 7 clear, so Flags is the number of hits, counted per bit: bit 6 (and bit 5)
+       adds to it here, and when bit 6 is set MemberNumber was not rolled above. }
+-    for I := 1 to Flags do
+-    begin
+-      Who := PCharacter(PartyListHead);
+-      MemberNumber := RollDice(1, Byte(GameVars2^[VarPartySize]));
+-      Step := 1;
+-      while Step < MemberNumber do
++    if WholePartyHit then
++      while Who <> nil do
+       begin
++        if ((Flags and TrapUnsavedBit) <> 0) or RollBeatsResistance(Who, Resistance) then
++          DamageWithMessage(Damage, Who);
++        Damage := RollDice(DamageDice, DamageSides) + DamageBonus;
+         Who := Who^.Next;
+-        Inc(Step);
++      end
++    else
++      for I := 1 to Flags and TrapBonusMask do
++      begin
++        Who := PCharacter(PartyListHead);
++        MemberNumber := RollDice(1, Byte(GameVars2^[VarPartySize]));
++        Step := 1;
++        while Step < MemberNumber do
++        begin
++          Who := Who^.Next;
++          Inc(Step);
++        end;
++        if ((Flags and TrapUnsavedBit) <> 0) or RollBeatsResistance(Who, Resistance) then
++          DamageWithMessage(Damage, Who);
++        Damage := RollDice(DamageDice, DamageSides) + DamageBonus;
+       end;
+-      if RollBeatsResistance(Who, Resistance) then
+-        DamageWithMessage(Damage, Who);
+-      Damage := RollDice(DamageDice, DamageSides) + DamageBonus;
+-    end;
+   end;
+   Member := PCharacter(PartyListHead);
+   PartyDestroyed := 1;

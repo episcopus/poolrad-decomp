@@ -1,0 +1,35 @@
+--- a/OVL22.PAS
++++ b/OVL22.PAS
+@@ -1387,7 +1387,10 @@
+   QUIRK ovl22:2385: the outer loop runs SpellTargetCount times but the body always reads the same first target
+   FirstSpellTarget (it is never indexed by the loop counter), so a cast with several targets rolls on the
+   first one once per target and can show 'is affected' more than once. Reads CastingSpell, SpellTargetCount, FirstSpellTarget;
+-  changes SpellAppliedToArea, SpellWorkByteA, SpellWorkByteB and the target's affect list. }
++  changes SpellAppliedToArea, SpellWorkByteA, SpellWorkByteB and the target's affect list.
++  Fix of the original (fixes/dispel-magic-targets.patch): the loop now takes target I of SpellTargets, skipping an
++  empty entry as ApplySpellToTargets does, so each chosen target gets its own rolls once and the first is not
++  dispelled again for every other target. }
+ procedure CastDispelMagic;
+ const
+   MaxAffectData = $FF;            { an affect whose Data byte is this high is left alone }
+@@ -1400,7 +1403,7 @@
+ var
+   I: Byte;                        { the outer loop counter, 1..SpellTargetCount }
+   Level: Byte;                    { the caster level, SpellCasterLevel(CastingSpell) }
+-  Target: PCharacter;             { the chosen target FirstSpellTarget whose affects are dispelled }
++  Target: PCharacter;             { the chosen target SpellTargets[I] whose affects are dispelled (the fix) }
+   Dispelled: Boolean;             { whether this pass removed any affect }
+   Affect: PAffect;                { the walker of Target's affect list }
+   Next: PAffect;                  { the affect's successor, kept before a removal }
+@@ -1408,9 +1411,10 @@
+   SpellAppliedToArea := 1;
+   Level := SpellCasterLevel(CastingSpell);
+   for I := 1 to SpellTargetCount do
++    if SpellTargets[I] <> nil then
+   begin
+     Dispelled := False;
+-    Target := FirstSpellTarget;
++    Target := SpellTargets[I];
+     Affect := PAffect(Target^.Affects);
+     while Affect <> nil do
+     begin

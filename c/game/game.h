@@ -2331,6 +2331,9 @@ typedef struct TMonsterBanks {
 enum { Yellow_OVL17 = 0xE };  /* EGA text colour of the disk prompt (the message colour OVL00 also uses) */
 enum { IoSuccess = 0 };  /* IOResult of a MkDir that created the directory */
 enum { IoDirExists = 5 };  /* IOResult of a MkDir when the directory is already there (DOS access denied) */
+enum { LoadMonster_BracersType = 77 };
+enum { LoadMonster_BracersAC2Name = 220 };
+enum { LoadMonster_BracersAC2Plus = 8 };
 enum { AddMonsterToParty_PartySize = 830 };
 enum { AddMonsterToParty_LastClass = 6 };
 enum { AddPartyMember_FirstIcon = 0 };
@@ -2378,6 +2381,10 @@ enum { GemItemName = 0x65 };  /* the name number of a kept gem (NameNum[3]) */
 enum { JewelItemName = 0xD6 };  /* the name number of a kept piece of jewelry */
 enum { GemItemType = 0x46 };  /* the item type of a kept gem or jewel */
 enum { HalfGoldInCopper = 100 };  /* added before dividing by the gold value: rounds to the nearest gold piece */
+enum { BuildTreasureItem_JavelinOfLightningRow = 105 };
+enum { BuildTreasureItem_ExtraHealingRow = 1 };
+enum { BuildTreasureItem_HealingName = 185 };
+enum { BuildTreasureItem_ExtraName = 187 };
 
 /* ---- unit OVL22 ---- */
 enum { PickSpellFromMenu_CastMode = 1 };
@@ -2649,8 +2656,8 @@ enum { ShowCombatStats_CombatRow = 17 };
 enum { ShowCombatStats_ArmorLabelColumn = 1 };
 enum { ShowCombatStats_ArmorValueColumn = 4 };
 enum { ShowCombatStats_ThacBase = 60 };
-enum { ShowCombatStats_DoublingAffect = 42 };
-enum { ShowCombatStats_HalvingAffect = 39 };
+enum { ShowCombatStats_DoublingAffect = 39 };
+enum { ShowCombatStats_HalvingAffect = 42 };
 enum { ShowAbilityScore_FirstScoreColumn = 5 };
 enum { ShowAbilityScore_LastScoreColumn = 11 };
 enum { ShowAbilityScore_ScoreRow = 7 };
@@ -3282,6 +3289,7 @@ enum { MaxComputerMorale = 0x66 };  /* CheckMorale zeroes thresholds above this 
 enum { HookBattleStart = 8 };  /* the RunAffectHooks kind StartBattle runs for every character */
 /* Words of GameVars2^ (the second game word block) this unit reads or writes. */
 enum { Var2BattleWord = 819 };  /* cleared when a battle starts; meaning unknown */
+enum { PlaceAllCombatants_MaxBodies = 8 };
 
 /* ---- unit OVL20 ---- */
 enum { RestLabelColumn = 1 };  /* the column of the "Rest Time:" label */
@@ -3367,6 +3375,7 @@ enum { KeyLeft = 75 };
 enum { KeyHome = 71 };
 enum { CombatNodeSize = 0x13 };  /* FreeMem size of a DS:6DBB list record */
 enum { MenuColors = 0xF };  /* the last ReadPromptChoice/AskYesNo argument of every menu here */
+enum { MoveCharacter_DiagonalStepCost = 3 };
 
 /* ---- unit OVL15 ---- */
 /* Actions of MayUseMagic. */
@@ -3598,6 +3607,9 @@ enum { ScanPartyCommand_StatThiefSkill3 = 27559 };
 enum { ScanPartyCommand_StatMovement = 27675 };
 enum { ScanPartyCommand_StatMinStart = 255 };
 enum { RollSurpriseCommand_SurpriseWordAddr = 28107 };
+enum { DamagePartyCommand_LastSaveKind = 4 };
+enum { FindMemorizedSpellCommand_FirstVmSpellSlot = 1 };
+enum { FindMemorizedSpellCommand_LastSpellSlot = 20 };
 
 /* ---- unit OVL33 ---- */
 enum { Yellow_OVL33 = 14 };  /* EGA colour index the trace draws in */
@@ -3809,6 +3821,7 @@ enum { SpitDiceCount = 8 };  /* the acid spit does 8d4 */
 enum { SpitDieSides = 4 };
 enum { GaseousCursorMargin = 3 };  /* ShowCursorOn's Margin and ShowCursor arguments in TurnGaseousAndEscape [?] */
 enum { GaseousShowCursor = 0 };
+enum { LowerAttackVsOgreTrollGiant_OgreTrollGiantNameRows = 5 };
 
 /* ---- unit OVL11 ---- */
 /* The loader fills three tables of 200 pixel scanlines (indices 0..$C7, ovl11:0130..024D). */

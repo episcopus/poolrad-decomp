@@ -1,0 +1,105 @@
+--- a/OVL10.PAS
++++ b/OVL10.PAS
+@@ -852,8 +852,12 @@
+   combatant Index (CombatantRecord, CombatantTable Unk2 and Kind from CombatSize) and gets a cell
+   from FindStartCell. A placed character with Flag10D 0 is taken off again and, outside a duel and
+   unless NoBody, leaves a body (BodyTile, BodyTable). One that finds no cell and has NoBody is cut
+-  out of the list through RemoveSelectedCharacter; the list ends after the last character kept. }
++  out of the list through RemoveSelectedCharacter; the list ends after the last character kept.
++  Fix of the original (fixes/body-table-bound.patch): a body takes a record only while BodyTable has room (eight);
++  the original wrote past it into BodyCount and the CombatMap pointer when more than eight began the battle dead. }
+ procedure PlaceAllCombatants;
++const
++  MaxBodies = 8;                { BodyTable holds 8 records }
+ var
+   Col, Row: ShortInt;
+   Prev: PCharacter;
+@@ -912,12 +916,15 @@
+         begin
+           Col := CombatantTable[Index].X;
+           Row := CombatantTable[Index].Y;
+-          Inc(BodyCount);
+-          BodyTable[BodyCount].Tile := CombatMap^.Cells[Row, Col];
++          if BodyCount < MaxBodies then
++          begin
++            Inc(BodyCount);
++            BodyTable[BodyCount].Tile := CombatMap^.Cells[Row, Col];
++            BodyTable[BodyCount].Who := Who;
++            BodyTable[BodyCount].X := Col;
++            BodyTable[BodyCount].Y := Row;
++          end;
+           CombatMap^.Cells[Row, Col] := BodyTile;
+-          BodyTable[BodyCount].Who := Who;
+-          BodyTable[BodyCount].X := Col;
+-          BodyTable[BodyCount].Y := Row;
+         end;
+       end;
+       RebuildOccupancy;
+--- a/OVL31.PAS
++++ b/OVL31.PAS
+@@ -457,10 +457,16 @@
+   QUIRK ovl31:0E41: the search for an existing body record tests BodyTable[SharedLoopIndex] (the sprite list
+   loop counter of FreeSpriteList) every time, not BodyTable[I]; I only counts to 9.
+   QUIRK ovl31:0E69: the early exit skips the closing SetSoundDriverIdle(10).
+-  QUIRK ovl31:0E14: the frame holds two bytes no code uses (Spare). }
++  QUIRK ovl31:0E14: the frame holds two bytes no code uses (Spare).
++  Fix of the original (fixes/body-table-bound.patch): the search tests BodyTable[I], and its exit runs the closing
++  SetSoundDriverIdle too. A new body takes the next record only while BodyTable has room; when the eight are used it
++  takes one a revived combatant left cleared (PlaceCombatant), and with none it leaves no record (the body tile is
++  still drawn). The original wrote a ninth record past BodyTable into BodyCount and the CombatMap pointer after it,
++  which a battle with more than eight dead could do. }
+ procedure RemoveCombatant(Who: PCharacter);
+ var
+   Index, I: Byte;
++  Slot: Byte;                   { the body record taken, 0 for none }
+   DX, DY, CellX, CellY: ShortInt;
+   Spare: array[0..1] of Byte;
+ begin
+@@ -473,9 +479,13 @@
+   else
+   begin
+     I := 1;
+-    while (I < MaxBodies + 1) and (BodyTable[SharedLoopIndex].Who <> Who) do
++    while (I < MaxBodies + 1) and (BodyTable[I].Who <> Who) do
+       Inc(I);
+-    if I < MaxBodies + 1 then Exit;
++    if I < MaxBodies + 1 then
++    begin
++      SetSoundDriverIdle(AfterRemoval);
++      Exit;
++    end;
+     Index := CombatantIndex(Who);
+     CellX := CombatantX(Who);
+     CellY := CombatantY(Who);
+@@ -489,13 +499,26 @@
+     FlushPictureChanges;
+     if Who^.Combat^.NoBody = 0 then
+     begin
+-      Inc(BodyCount);
+-      BodyTable[BodyCount].Tile := CombatMap^.Cells[CellY, CellX];
++      Slot := 0;
++      if BodyCount < MaxBodies then
++      begin
++        Inc(BodyCount);
++        Slot := BodyCount;
++      end
++      else
++        for I := MaxBodies downto 1 do
++          if BodyTable[I].Who = nil then
++            Slot := I;
++      if Slot <> 0 then
++        BodyTable[Slot].Tile := CombatMap^.Cells[CellY, CellX];
+       if CombatMap^.Cells[CellY, CellX] <> CloudTile then
+         CombatMap^.Cells[CellY, CellX] := BodyTile;
+-      BodyTable[BodyCount].Who := Who;
+-      BodyTable[BodyCount].X := CellX;
+-      BodyTable[BodyCount].Y := CellY;
++      if Slot <> 0 then
++      begin
++        BodyTable[Slot].Who := Who;
++        BodyTable[Slot].X := CellX;
++        BodyTable[Slot].Y := CellY;
++      end;
+     end;
+     PlaySound(SoundCombatantDies);
+     DelayByGameSpeed;

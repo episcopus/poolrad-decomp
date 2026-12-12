@@ -1,0 +1,28 @@
+--- a/OVL12.PAS
++++ b/OVL12.PAS
+@@ -1932,14 +1932,22 @@
+   QUIRK ovl12:2915: Threshold is a Byte, but Chance - 5 * (11 - Level) is worked out in 16 bits and the result is
+   stored in the byte, so a negative value wraps to 256 plus the value (-5 gives 251). With Chance 15 and Level below 8,
+   or Chance 50 and Level 0, the wrapped threshold is 251 or more, so the roll almost always cancels the hook. With
+-  Level above 11 (12 for class 2) the threshold rises above Chance. Never fixed. }
++  Level above 11 (12 for class 2) the threshold rises above Chance. Never fixed.
++  Fix of the original (fixes/magic-resistance-sign.patch): the wrap made a monster with magic resistance (Tyranthraxus,
++  the last fight, among them) cancel every spell of a caster below level 8, and the party's casters stop at level 6.
++  The threshold is now Chance plus 5 for each level the caster falls short of 11, as Curse of the Azure Bonds has it
++  (its ovl12:20EE) and as the AD&D rule reads, worked out in an Integer and kept within 0..100. }
+ procedure RollMagicResistance(Chance: Byte);
+ var
+   Level: Byte;                  { SpellCasterLevel of CastingSpell: a class level, 12 or 6 (see the QUIRK) }
+-  Threshold: Byte;              { Chance - 5 * (11 - Level), wrapped to a byte (QUIRK ovl12:2915) }
++  Threshold: Integer;           { Chance + 5 * (11 - Level), kept within 0..100 (the fix) }
+ begin
+   Level := SpellCasterLevel(CastingSpell);
+-  Threshold := Chance - 5 * (11 - Level);
++  Threshold := Integer(Chance) + 5 * (11 - Integer(Level));
++  if Threshold < 0 then
++    Threshold := 0;
++  if Threshold > 100 then
++    Threshold := 100;
+   if (HookAffectId = 0) and ((DamageKind and KindMagic) = 0) then
+     Exit;
+   if RollDice(1, 100) <= Threshold then

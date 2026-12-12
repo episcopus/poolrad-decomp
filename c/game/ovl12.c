@@ -547,11 +547,15 @@ void BoostAttackVsOrcGoblinHobgoblin(PCharacter Who, PAffect Affect, u8 Mode)
      one image may take it: with 1d(Data+1) (Data counts the images [I]) above 1, CastingSpell not 0 and SpellAppliedToArea 0,
      CancelPendingHook(0) drops the damage, Who shows "lost an image" at row CombatMessageRow (ShowCharacterMessage) and Data goes
      down by one. When no image is left (Data 0) affect AffectImages is removed. A roll of 1 lets the hit through
-     [I]. Runs for affect $1C (id 28, InitAffectHandlers [V]). */
+     [I]. Runs for affect $1C (id 28, InitAffectHandlers [V]).
+     Fix of the original (fixes/mirror-image-weapon-hits.patch): the handler runs on the weapon damage hook (kind 5,
+     RollAttackDamage) and on DealDamage's (kind 6), but the original takes a hit only while a spell is being cast
+     (CastingSpell > 0), so the images never stopped a melee or missile hit and soaked only single-target damage
+     spells. The images now take any hit except an area spell's, the test Champions of Krynn uses (its ovl12:0A2F). */
 void ImageAbsorbsHit(PCharacter Who, PAffect Affect, u8 Mode)
 {
   POOL_TRACE("ImageAbsorbsHit");
-  if ((((RollDice(1, (s16)((*FPD(TAffect (*), Affect)).Data + 1)) > 1)) && ((CastingSpell > 0))) && ((SpellAppliedToArea == 0))) {
+  if (((RollDice(1, (s16)((*FPD(TAffect (*), Affect)).Data + 1)) > 1)) && !((((CastingSpell > 0)) && ((SpellAppliedToArea != 0))))) {
     CancelPendingHook(0);
     ShowCharacterMessage(Who, S("\015lost an image"), CombatMessageRow, 1);
     (*FPD(TAffect (*), Affect)).Data--;
@@ -907,7 +911,13 @@ void CauseDiseaseAndDamage(PCharacter Who, PAffect Affect, u8 Mode)
      OgreTrollGiantNames[1..8]
      that the target's name equals. Runs for affect $2F (id 47, InitAffectHandlers [V]); given to the dwarf and the gnome by
      CreateCharacter [V]. QUIRK ovl12:11F9: it tests CreatureType and CombatSize of SelectedCharacter but the
-     name of AttackTarget (Who's own last target), where the sibling handlers test the target for both [?]. */
+     name of AttackTarget (Who's own last target), where the sibling handlers test the target for both [?].
+     Fix of the original (fixes/dwarf-gnome-giant-bonus.patch): the handler runs on the target hook ($10, RollToHit) of the
+     dwarf or gnome being attacked, so SelectedCharacter is the attacker. The original compared the name of the dwarf's
+     own last target (a nil Target read through nil) and gave the -4 to any large humanoid attacker while that target
+     happened to be an ogre, troll or giant; its loop also read rows 6 to 8, which are the start of TurnUndeadTable. It
+     now compares the attacker's name with the five names, as the bugbear and gnoll twin below does; Curse of the Azure
+     Bonds rewrote the handler to test the attacker too (its ovl12:1153). AttackTarget is still set as before. */
 void LowerAttackVsOgreTrollGiant(PCharacter Who, PAffect Affect, u8 Mode)
 {
   POOL_TRACE("LowerAttackVsOgreTrollGiant");
@@ -918,10 +928,10 @@ void LowerAttackVsOgreTrollGiant(PCharacter Who, PAffect Affect, u8 Mode)
       {
         I = 1;
         for (;;) {
-            if (rtl_str_cmp((*FPD(TCharacter (*), AttackTarget)).Name, OgreTrollGiantNames[I - 1]) == 0) {
+            if (rtl_str_cmp((*FPD(TCharacter (*), SelectedCharacter)).Name, OgreTrollGiantNames[I - 1]) == 0) {
               AttackRoll -= AttackPenalty;
             }
-          if (I == OgreTrollGiantNameCount) break;
+          if (I == LowerAttackVsOgreTrollGiant_OgreTrollGiantNameRows) break;
           I++;
         }
       }
@@ -1999,14 +2009,24 @@ void AvoidDistantAttackByChance(PCharacter Who, PAffect Affect, u8 Mode)
      QUIRK ovl12:2915: Threshold is a Byte, but Chance - 5 * (11 - Level) is worked out in 16 bits and the result is
      stored in the byte, so a negative value wraps to 256 plus the value (-5 gives 251). With Chance 15 and Level below 8,
      or Chance 50 and Level 0, the wrapped threshold is 251 or more, so the roll almost always cancels the hook. With
-     Level above 11 (12 for class 2) the threshold rises above Chance. Never fixed. */
+     Level above 11 (12 for class 2) the threshold rises above Chance. Never fixed.
+     Fix of the original (fixes/magic-resistance-sign.patch): the wrap made a monster with magic resistance (Tyranthraxus,
+     the last fight, among them) cancel every spell of a caster below level 8, and the party's casters stop at level 6.
+     The threshold is now Chance plus 5 for each level the caster falls short of 11, as Curse of the Azure Bonds has it
+     (its ovl12:20EE) and as the AD&D rule reads, worked out in an Integer and kept within 0..100. */
 void RollMagicResistance(u8 Chance)
 {
   POOL_TRACE("RollMagicResistance");
   u8 Level = 0;
-  u8 Threshold = 0;
+  s16 Threshold = 0;
   Level = SpellCasterLevel(CastingSpell);
-  Threshold = Chance - (5 * ((s16)(11 - Level)));
+  Threshold = (s16)Chance + (5 * ((s16)(11 - (s16)Level)));
+  if (Threshold < 0) {
+    Threshold = 0;
+  }
+  if (Threshold > 100) {
+    Threshold = 100;
+  }
   if (((HookAffectId == 0)) && ((((DamageKind & KindMagic)) == 0))) {
     return;
   }

@@ -581,7 +581,11 @@ void ShowMessageLine(u8 Color, const u8 *Text_in)
      overflowed minute and the clock falls back within the hour (QUIRK 0709:0C75); Second * 100 can
      never overflow (at most 5900), so 0709:0C85 is harmless. Callers compare deadlines with
      GameClock >= Limit, so a wrap can miss a deadline set just before it or pass one at once.
-     Called by WaitKeyOrTimeout, ShowTitleScreen, AnimateFinalPicture and ReadPromptChoice. */
+     Called by WaitKeyOrTimeout, ShowTitleScreen, AnimateFinalPicture and ReadPromptChoice.
+     Fix of the original (fixes/clock-minutes.patch): Minute * 6000 is a LongInt product, so the clock runs on through
+     every minute of the hour (from 0:11 on, the original's fell back by 65536 hundredths: a prompt's picture froze
+     for most of 11 minutes, or a timeout ended at once). Curse of the Azure Bonds made every term a LongInt (its
+     04CE:0988). */
 s32 GameClock(void)
 {
   POOL_TRACE("GameClock");
@@ -591,7 +595,7 @@ s32 GameClock(void)
   u16 Second = 0;
   u16 Sec100 = 0;
   rtl_GetTime(&Hour, &Minute, &Second, &Sec100);
-  Result = (((Hour * 360000) + (Minute * 6000)) + (Second * 100)) + Sec100;
+  Result = (((Hour * 360000) + ((s32)Minute * 6000)) + (Second * 100)) + Sec100;
   return Result;
 }
 

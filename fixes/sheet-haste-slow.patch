@@ -1,0 +1,17 @@
+--- a/OVL19.PAS
++++ b/OVL19.PAS
+@@ -220,9 +220,11 @@
+   ThacBase = 60;
+   { QUIRK ovl19:0608: the sheet doubles the displayed movement for affect $2A and halves it for $27, but SpellTable says $27 is
+     Haste (spell 48) and $2A is Slow (spell 55) [V], and the handlers ApplyHaste and ApplySlow in ovl12 double and halve
+-    them the other way round: the original's sheet shows Slow as fast and Haste as slow; kept, never fixed. }
+-  DoublingAffect = $2A;
+-  HalvingAffect = $27;
++    them the other way round: the original's sheet shows Slow as fast and Haste as slow; kept, never fixed.
++    Fix of the original (fixes/sheet-haste-slow.patch): the two are swapped, so the sheet doubles the movement for Haste
++    and halves it for Slow, as the handlers do. }
++  DoublingAffect = $27;
++  HalvingAffect = $2A;
+ var
+   Character: PCharacter;
+   Row: Byte;

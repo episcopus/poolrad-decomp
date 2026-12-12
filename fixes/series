@@ -2,3 +2,32 @@
 # (fixes/README.md). src/ itself stays the original: make match and make rebuild never see these.
 quick-combat-hang.patch   # ovl09 AiTurn/QuickTurn: a quick character with darts next to an enemy hung the game
 stale-location-line.patch # ovl03 RunAreaStep: after a map change the location line kept the old map's position and facing
+racial-ability-adjustments.patch  # ovl16 CreateCharacter: the race's ability roll changes tested the menu's loop variable
+mirror-image-weapon-hits.patch    # ovl12 ImageAbsorbsHit: Mirror Image absorbed spell damage only, never a weapon hit
+protection-from-evil-to-hit.patch # ovl24 RunAffectHooks: Protection from Evil/Good never gave attackers their -2
+diagonal-step-parting-shots.patch # ovl08 MoveCharacter: a diagonal step the moves left cannot pay drew parting shots
+dwarf-gnome-giant-bonus.patch     # ovl12: the dwarf and gnome AC bonus against giants tested the wrong creature
+magic-resistance-sign.patch       # ovl12 RollMagicResistance: a high-level caster wrapped the chance (the boss immune)
+magic-missile-count.patch         # ovl22 CastMagicMissile: Level div 2 gave a 1st-level mage no missile at all
+dispel-magic-targets.patch        # ovl22 CastDispelMagic: only the first target was dispelled
+train-mage-no-spell.patch         # ovl16 TrainCharacter: a magic-user with no spell to learn got HpMax 1 written
+train-xp-after-confirm.patch      # ovl16 TrainCharacter: the experience was taken before the "Yes" and kept on "No"
+add-character-menu-locals.patch   # ovl16 AddSavedCharacters: the menu's WithExit and Count were never set
+scribe-several-scrolls.patch      # ovl20 ProcessPendingScribedSpell: scribing from several scrolls stalled
+sheet-haste-slow.patch            # ovl19 ShowCombatStats: the sheet showed Haste and Slow the wrong way round
+appraise-enter-keeps.patch        # ovl21 AppraiseGems: Enter sold the gem with Keep highlighted
+appraise-keep-first-item.patch    # ovl21 AppraiseGems: a kept gem was lost by a character with no items
+sell-stack-price.patch            # ovl19 SellItem: a stack sold for one item's price (arrows: a money machine when split)
+overloaded-coin-room.patch        # ovl21 WouldOverload, ShareMoney: an overloaded character's room wrapped (money from nothing)
+trade-coin-weight.patch           # ovl21 TransferMoney: traded coins' weight went back to the giver
+bash-giant-strength.patch         # ovl14 DoBash: Strength 19 or more could never bash an ordinary lock
+findspell.patch                   # ovl03 FINDSPELL: the Kovel cabinet's CAST KNOCK worked without Knock and wiped a spell
+passtime-operand.patch            # ovl03 PASSTIME: the amount came from an operand number never set
+rob-item-chance.patch             # ovl03 ROB: items were lost at the money's percentage, not operand 3's
+treasure-rolls.patch              # ovl21, ovl03: blank wands and potions, a javelin called "of", a repeated item
+extra-healing-name.patch          # ovl21 BuildTreasureItem: the random Extra Healing potion read "Potion of Extra"
+ecl-rand-damage.patch             # ovl03 RAND 255 never rolled 255; DAMAGE bit 6 counted 64 hits; save kinds past the table
+clock-minutes.patch               # res06 GameClock, res03 TimeInHundredths: the minutes term wrapped (Word product)
+body-table-bound.patch            # ovl31, ovl10: a ninth body overran BodyTable; the duplicate test read the wrong slot
+menu-leaks.patch                  # ovl03, ovl21, ovl16: menu lists and Escape from character creation leaked memory
+bracers-ac2.patch                 # ovl17 LoadMonster: the shaman's Bracers AC 2 carried +6 (AC 4)

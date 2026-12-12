@@ -1451,7 +1451,9 @@ u8 FindStartCell(u8 Index)
      combatant Index (CombatantRecord, CombatantTable Unk2 and Kind from CombatSize) and gets a cell
      from FindStartCell. A placed character with Flag10D 0 is taken off again and, outside a duel and
      unless NoBody, leaves a body (BodyTile, BodyTable). One that finds no cell and has NoBody is cut
-     out of the list through RemoveSelectedCharacter; the list ends after the last character kept. */
+     out of the list through RemoveSelectedCharacter; the list ends after the last character kept.
+     Fix of the original (fixes/body-table-bound.patch): a body takes a record only while BodyTable has room (eight);
+     the original wrote past it into BodyCount and the CombatMap pointer when more than eight began the battle dead. */
 void PlaceAllCombatants(void)
 {
   POOL_TRACE("PlaceAllCombatants");
@@ -1557,12 +1559,14 @@ void PlaceAllCombatants(void)
         if (((DuelMode == 0)) && (((*FPD(TCombatant (*), (*FPD(TCharacter (*), Who)).Combat)).NoBody == 0))) {
           Col = CombatantTable[Index].X;
           Row = CombatantTable[Index].Y;
-          BodyCount++;
-          BodyTable[BodyCount - 1].Tile = (*FPD(TCombatMap (*), CombatMap)).Cells[Row][Col];
+          if (BodyCount < PlaceAllCombatants_MaxBodies) {
+            BodyCount++;
+            BodyTable[BodyCount - 1].Tile = (*FPD(TCombatMap (*), CombatMap)).Cells[Row][Col];
+            BodyTable[BodyCount - 1].Who = Who;
+            BodyTable[BodyCount - 1].X = Col;
+            BodyTable[BodyCount - 1].Y = Row;
+          }
           (*FPD(TCombatMap (*), CombatMap)).Cells[Row][Col] = BodyTile;
-          BodyTable[BodyCount - 1].Who = Who;
-          BodyTable[BodyCount - 1].X = Col;
-          BodyTable[BodyCount - 1].Y = Row;
         }
       }
       RebuildOccupancy();

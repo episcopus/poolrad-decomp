@@ -867,12 +867,15 @@ void CastFriends(void)
 /* ovl22:1439 (e23). Cast handler of spell 15, Magic Missile (SpellHandlers[15]; InitSpellHandlers fills the
      table, whitepaper 5.22.2): the caster level from SpellCasterLevel gives one missile per two levels, so
      it deals RollDiceCounted(Level div 2, 4) (a d4 per missile, its count kept in LastDiceCount) plus Level div 2
-     (one point per missile) to the chosen targets, with no message. Reads CastingSpell. */
+     (one point per missile) to the chosen targets, with no message. Reads CastingSpell.
+     Fix of the original (fixes/magic-missile-count.patch): Level div 2 rounds down, so a first-level magic-user's
+     Magic Missile fired no missile and did no damage, and every odd level lost one. The missiles are now one per two
+     levels rounded up (one at levels 1 and 2, two at 3 and 4, three at 5 and 6), as the AD&D spell gives. */
 void CastMagicMissile(void)
 {
   POOL_TRACE("CastMagicMissile");
   u8 Level = 0;
-  Level = SpellCasterLevel(CastingSpell);
+  Level = SpellCasterLevel(CastingSpell) + 1;
   ApplySpellToTargets(CastingSpell, 0, 0, (s16)(RollDiceCounted((Level / CastMagicMissile_LevelsPerMissile), CastMagicMissile_MissileSides) + (Level / CastMagicMissile_LevelsPerMissile)), CastMagicMissile_DamageKind, S("\000"));
 }
 
@@ -1484,7 +1487,10 @@ void CastCauseDisease(void)
      QUIRK ovl22:2385: the outer loop runs SpellTargetCount times but the body always reads the same first target
      FirstSpellTarget (it is never indexed by the loop counter), so a cast with several targets rolls on the
      first one once per target and can show 'is affected' more than once. Reads CastingSpell, SpellTargetCount, FirstSpellTarget;
-     changes SpellAppliedToArea, SpellWorkByteA, SpellWorkByteB and the target's affect list. */
+     changes SpellAppliedToArea, SpellWorkByteA, SpellWorkByteB and the target's affect list.
+     Fix of the original (fixes/dispel-magic-targets.patch): the loop now takes target I of SpellTargets, skipping an
+     empty entry as ApplySpellToTargets does, so each chosen target gets its own rolls once and the first is not
+     dispelled again for every other target. */
 void CastDispelMagic(void)
 {
   POOL_TRACE("CastDispelMagic");
@@ -1501,29 +1507,31 @@ void CastDispelMagic(void)
     if (1 <= limit) {
       I = 1;
       for (;;) {
-          Dispelled = 0;
-          Target = FirstSpellTarget;
-          Affect = (*FPD(TCharacter (*), Target)).Affects;
-          while (Affect != 0) {
-            Next = (*FPD(TAffect (*), Affect)).Next;
-            if ((*FPD(TAffect (*), Affect)).Data < CastDispelMagic_MaxAffectData) {
-              SpellWorkByteB = ((*FPD(TAffect (*), Affect)).Data & CastDispelMagic_LevelMask);
-              if (Level > SpellWorkByteB) {
-                SpellWorkByteA = (((s16)(Level - SpellWorkByteB)) * CastDispelMagic_LevelStep) + CastDispelMagic_BaseChance;
-              } else if (Level < SpellWorkByteB) {
-                SpellWorkByteA = CastDispelMagic_BaseChance - (((s16)(SpellWorkByteB - Level)) * CastDispelMagic_LevelPenalty);
-              } else {
-                SpellWorkByteA = CastDispelMagic_BaseChance;
+          if (SpellTargets[I] != 0) {
+            Dispelled = 0;
+            Target = SpellTargets[I];
+            Affect = (*FPD(TCharacter (*), Target)).Affects;
+            while (Affect != 0) {
+              Next = (*FPD(TAffect (*), Affect)).Next;
+              if ((*FPD(TAffect (*), Affect)).Data < CastDispelMagic_MaxAffectData) {
+                SpellWorkByteB = ((*FPD(TAffect (*), Affect)).Data & CastDispelMagic_LevelMask);
+                if (Level > SpellWorkByteB) {
+                  SpellWorkByteA = (((s16)(Level - SpellWorkByteB)) * CastDispelMagic_LevelStep) + CastDispelMagic_BaseChance;
+                } else if (Level < SpellWorkByteB) {
+                  SpellWorkByteA = CastDispelMagic_BaseChance - (((s16)(SpellWorkByteB - Level)) * CastDispelMagic_LevelPenalty);
+                } else {
+                  SpellWorkByteA = CastDispelMagic_BaseChance;
+                }
+                if (RollDice(1, CastDispelMagic_DiceSides) <= SpellWorkByteA) {
+                  RemoveAffect(Target, (*FPD(TAffect (*), Affect)).Id, Affect);
+                  Dispelled = 1;
+                }
               }
-              if (RollDice(1, CastDispelMagic_DiceSides) <= SpellWorkByteA) {
-                RemoveAffect(Target, (*FPD(TAffect (*), Affect)).Id, Affect);
-                Dispelled = 1;
-              }
+              Affect = Next;
             }
-            Affect = Next;
-          }
-          if (Dispelled) {
-            ShowHitMessage(Target, CastDispelMagic_ShowAbout, S("\013is affected"));
+            if (Dispelled) {
+              ShowHitMessage(Target, CastDispelMagic_ShowAbout, S("\013is affected"));
+            }
           }
         if (I == limit) break;
         I++;

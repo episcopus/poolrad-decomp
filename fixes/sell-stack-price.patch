@@ -1,0 +1,45 @@
+--- a/OVL19.PAS
++++ b/OVL19.PAS
+@@ -816,7 +816,13 @@
+   the rest goes to PooledMoney[PlatinumKind]. Parameter: Item. Globals: SelectedCharacter (the seller),
+   SheetCharacter (the item line FormatItemLine draws at ovl19:1D55), PooledMoney. Side effects: messages, the
+   window rows 21 and 22 (cleared at the end). QUIRK ovl19:1D1A: the test for kind $49 is followed by a test of the
+-  same kind for $1C, so the $1C branch (ovl19:1D46, the stack offer without the division) is never taken. }
++  same kind for $1C, so the $1C branch (ovl19:1D46, the stack offer without the division) is never taken.
++  Fix of the original (fixes/sell-stack-price.patch): every stack was offered a twentieth of its parts (7 Gold
++  Statuettes 87 gp together, 1,750 gp one by one), and since HalveItem copies the Value to both halves, arrows split
++  into single arrows sold for twenty times the stack (a money machine). The test meant the arrows ($49) and quarrels
++  ($1C), whose Value is that of a bundle of 20 (the shop's 20 Silver Arrows cost 20 gp): they are now offered Count
++  twentieths of the offer for any count, so splitting no longer pays, and any other stack its Count times the offer,
++  what its parts fetch one by one. The offer is worked out in a LongInt and kept within a Word. }
+ procedure SellItem(Item: PMenuLine);
+ const
+   MessageLeft = 1;
+@@ -835,15 +841,22 @@
+   Platinum: Word;               { the part of the offer paid in platinum: Offer div GoldPerPlatinum }
+   Gold: Word;                   { the rest of the offer, paid in gold: Offer mod GoldPerPlatinum }
+   Room: Word;                   { WouldOverload's Room: the coins the character can still carry (ovl21:0054) [I] }
++  StackOffer: LongInt;          { the fix: a stack's offer before it is kept within a Word }
+ begin
+   Offer := 0;
+   if Item^.Value > 0 then
+     Offer := Item^.Value div 2;
+-  if Item^.Count > 1 then
+-    if not ((Item^.ItemType = ItemKindSlot11) and (Item^.ItemType = ItemKindSlot12)) then
+-      Offer := (Offer * Item^.Count) div StackDivisor
+-    else
+-      Offer := Offer * Item^.Count;
++  StackOffer := Offer;
++  if (Item^.ItemType = ItemKindSlot11) or (Item^.ItemType = ItemKindSlot12) then
++  begin
++    if Item^.Count > 0 then
++      StackOffer := (LongInt(Offer) * Item^.Count) div StackDivisor;
++  end
++  else if Item^.Count > 1 then
++    StackOffer := LongInt(Offer) * Item^.Count;
++  if StackOffer > $FFFF then
++    StackOffer := $FFFF;
++  Offer := StackOffer;
+   FormatItemLine(LongInt(SheetCharacter), Item, 0, 0, False, False);
+   ShowPagedText(MessageLeft, MessageTop, MessageRight, MessageBottom, MessageColor, 1,
+     'I''ll give you ' + WordToText(Offer) + ' gold pieces for your ' + Item^.Text);

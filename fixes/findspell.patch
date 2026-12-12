@@ -1,0 +1,86 @@
+--- a/OVL03.PAS
++++ b/OVL03.PAS
+@@ -1976,40 +1976,63 @@
+   the value and when it runs out of slots. QUIRK ovl03:2C03: Found is tested before the routine sets it, so
+   the search runs only when that stack byte is zero. QUIRK ovl03:2C03: the two target addresses are kept as
+   bytes (the high byte of each operand address is lost). QUIRK ovl03:2C03: the scan runs past the 21 entries
+-  of Spells, through the record bytes after them. }
++  of Spells, through the record bytes after them.
++  Fix of the original (fixes/findspell.patch): the only script that uses the command is the locked cabinet of the
++  Kovel Mansion (ECL3 block 14 at 9ECA: FINDSPELL 31 (Knock), [6E7D], [6E7E]; then 'NO ONE IN THE PARTY HAS THE KNOCK
++  SPELL!' when the slot is 255, else SELCHAR [6E7E] and SETTABLE 0, [6B20], [6E7D], which clears the script address
++  $6B20 + slot, Spells[slot + 1] (SetCharacterVar, ovl07:0A74)). With the results written to the wrong addresses
++  and Found unset, CAST KNOCK opened the lock whether anyone had Knock or not, named the first member and wiped one of
++  his spell bytes. Now: Found starts False and every member is searched, Spells[1..20] and then Spells[0], until one
++  has the value; operand 2 receives the slot that script address $6B20 + slot names (the index less 1), or
++  NoSpellSlot when no member has it, and operand 3 the 0-based position of that member, as SELCHAR counts. A spell
++  found only in Spells[0], which no script address reaches, is first swapped with Spells[1] (the order of the
++  memorized spells only orders the spell list). Both addresses are words. Curse of the Azure Bonds made the same
++  corrections to the walk and the addresses (its ovl02:2E33). }
+ procedure FindMemorizedSpellCommand;
++const
++  FirstVmSpellSlot = 1;         { the first Spells index a script address reaches ($6B20) }
++  LastSpellSlot = 20;           { Spells has slots 0..20 }
+ var
+   Value: Byte;                  { operand 1: the value searched for }
+-  I: Byte;                      { the slot searched, from 1 }
+-  Count: Byte;                  { the members walked }
++  I: Byte;                      { the slot searched; then the slot written to operand 2 }
++  Count: Byte;                  { the 0-based position of the member searched }
+   Member: PCharacter;           { the party member being searched }
+-  Found: Boolean;               { QUIRK ovl03:2C03: read before it is set }
+-  SlotAddr: Byte;               { operand 2: script address of I (its high byte is lost, QUIRK ovl03:2C03) }
+-  CountAddr: Byte;              { operand 3: script address of Count (QUIRK ovl03:2C03) }
++  Found: Boolean;               { set once a member has the value }
++  SlotAddr: Word;               { operand 2: script address of the slot }
++  CountAddr: Word;              { operand 3: script address of Count }
+ begin
+   DecodeOperands(3);
+   Value := OperandValue(1);
+   SlotAddr := MakeWord(OperandLow[2], OperandHigh[2]);
+   CountAddr := MakeWord(OperandLow[3], OperandHigh[3]);
+-  I := 1;
++  Found := False;
++  I := NoSpellSlot;
+   Count := 0;
+   Member := PCharacter(PartyListHead);
+   while (Member <> nil) and (not Found) do
+   begin
+-    repeat
+-      if Member^.Spells[I] = Value then
+-        Found := True
+-      else if I <= SpellScanLast then
+-        Inc(I)
+-      else
+-      begin
+-        I := NoSpellSlot;
+-        Found := True;
+-      end;
+-    until Found;
+-    Member := Member^.Next;
+-    Inc(Count);
++    I := FirstVmSpellSlot;
++    while (I <= LastSpellSlot) and (Member^.Spells[I] <> Value) do
++      Inc(I);
++    if I <= LastSpellSlot then
++      Found := True
++    else if Member^.Spells[0] = Value then
++    begin
++      Member^.Spells[0] := Member^.Spells[FirstVmSpellSlot];
++      Member^.Spells[FirstVmSpellSlot] := Value;
++      I := FirstVmSpellSlot;
++      Found := True;
++    end
++    else
++    begin
++      Member := Member^.Next;
++      Inc(Count);
++    end;
+   end;
++  if Found then
++    I := I - FirstVmSpellSlot
++  else
++    I := NoSpellSlot;
+   WriteVmWord(SlotAddr, I);
+   WriteVmWord(CountAddr, Count);
+ end;

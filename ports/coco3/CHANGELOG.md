@@ -12,6 +12,27 @@ first goes up when an update makes you start over or change hardware, the second
   wandering monster ends the Fix and the camp, and a key press asks "Stop Resting?". The Camp menu line no longer shows the `Camp:` title, so it fits
   the screen with the new entry.
 
+### Fixed
+- Bugs of the original game, fixed in its code (the PC port has the same fixes; the saved games and the data files are unchanged):
+  - Character creation: a dwarf, elf, halfling or half-orc now gets the race's changes to the rolled abilities, which the original never applied.
+  - Combat: Mirror Image now takes weapon hits, not only single-target spells. Protection from Evil and from Good now give attackers their -2 to hit.
+    A diagonal step the moves left cannot pay for says Blocked instead of drawing parting shots and ending the move. The dwarf and gnome bonus against
+    ogres, trolls and giants now looks at the attacker. Magic resistance no longer makes the final boss immune to high-level casters. A battle with
+    more than eight dead no longer overwrites the combat map's data.
+  - Spells: Magic Missile fires one missile at levels 1 and 2 (a first-level caster fired none), two at 3 and 4, and so on. Dispel Magic works on every target. Scribing
+    from several scrolls no longer stalls. The character sheet no longer shows Haste and Slow the wrong way round.
+  - Training: the experience is taken only after you confirm, and a magic-user with no spell left to learn no longer drops to 1 maximum hit point.
+    The Add Character menu no longer shows Exit twice or closes by itself.
+  - Money and items: selling a stack pays for the whole stack (split arrows can no longer make money). An overloaded character can no longer create
+    coins when money is shared or handed out. Coins traded between characters move their weight to the receiver. Enter at "Sell Keep" after an
+    appraisal does what is highlighted, and a character with no items keeps the gem. A Strength of 19 or more can bash ordinary locks.
+  - Treasure: no more blank wands and potions or an item called "of"; the Wand of Lightning and the Javelin of Lightning can drop; the Extra Healing
+    potion is named "Potion Extra Healing". The shaman's Bracers AC 2 now give AC 2 (a pair already carried in a saved game keeps its old bonus).
+  - Scripts: the Kovel Mansion cabinet's CAST KNOCK needs someone who has Knock memorized, and uses up that spell. Robberies take items at the chance
+    the area sets, not at the money's share. A script that lets time pass uses the time it names, and a script's roll of 0 to 255 can come up 255.
+  - The clock no longer falls back from minute 11 of each hour (a prompt's picture froze, or a wait ended at once), and a few menus no longer leak
+    memory.
+
 ## 1.3.0 - 2026-11-17
 
 ### Added

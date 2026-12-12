@@ -33,7 +33,6 @@ void FreeCharacter(PCharacter Who)
       }
   }
   rtl_freemem(Who, CharacterSize);
-  Who = 0;
 }
 
 /* ovl16:0161. The main menu of the character-creation / training hall (called by ovl03:2E10). It
@@ -281,8 +280,15 @@ void RunCharacterMenu(void)
      QUIRK ovl16:1236: the racial roll adjustments (race 1 +1 Con -1 Cha, 2 +1 Dex -1 Con, 5 -1 Str
      +1 Dex, 6 +1 Str +1 Con -2 Cha) test RaceIndex, the loop variable of the race menu, which is 7
      after that loop, not the chosen race, so they never apply.
+     Fix of the original (fixes/racial-ability-adjustments.patch): the adjustments now test the chosen race
+     (NewCharacter^.Race), so a dwarf, elf, halfling or half-orc gets the race's roll changes the rules give.
      QUIRK ovl16:0FF3: the maximum-age rule has no case for ClassCombo $A (Cleric/Ranger); no race offers
-     it, so its age would stay 0. */
+     it, so its age would stay 0.
+     Fix of the original (fixes/menu-leaks.patch): Escape in any of the four menus frees the menu list and the new
+     character (FreeCharacter, with the race's affects) before it leaves; SelectedCharacter is not replaced yet at that
+     point, so it needs no restoring. The end frees the character with FreeCharacter too: the original's FreeMem freed
+     the record alone and left the race's affect records on the heap after every character created. The four Escapes
+     share one exit (Abandon) to keep OVL16 within its size (fixes/README.md). */
 void CreateCharacter(void)
 {
   POOL_TRACE("CreateCharacter");
@@ -368,7 +374,7 @@ void CreateCharacter(void)
   do {
     Key = ChooseFromList(S("\000"), S("\000"), CreateCharacter_MenuHeadingColor, CreateCharacter_MenuLineColor, CreateCharacter_MenuHighlightColor, CreateCharacter_MenuLeftCol, CreateCharacter_MenuTopRow, CreateCharacter_MenuRightCol, CreateCharacter_MenuBottomRow, MenuList, WithExit, &Redraw, &Choice, &PickedLine);
     if (Key == CreateCharacter_KeyEscape) {
-      return;
+      goto L_Abandon;
     }
   } while (!(Key == CreateCharacter_KeyEnter));
   if (Choice == CreateCharacter_HumanMenuLine) {
@@ -443,7 +449,7 @@ void CreateCharacter(void)
   do {
     Key = ChooseFromList(S("\000"), S("\000"), CreateCharacter_MenuHeadingColor, CreateCharacter_MenuLineColor, CreateCharacter_MenuHighlightColor, CreateCharacter_MenuLeftCol, CreateCharacter_MenuTopRow, CreateCharacter_MenuRightCol, CreateCharacter_MenuBottomRow, MenuList, WithExit, &Redraw, &Choice, &PickedLine);
     if (Key == CreateCharacter_KeyEscape) {
-      return;
+      goto L_Abandon;
     }
   } while (!(Key == CreateCharacter_KeyEnter));
   (*FPD(TCharacter (*), NewCharacter)).Sex = Choice - 1;
@@ -471,7 +477,7 @@ void CreateCharacter(void)
   do {
     Key = ChooseFromList(S("\000"), S("\000"), CreateCharacter_MenuHeadingColor, CreateCharacter_MenuLineColor, CreateCharacter_MenuHighlightColor, CreateCharacter_MenuLeftCol, CreateCharacter_MenuTopRow, CreateCharacter_MenuRightCol, CreateCharacter_MenuBottomRow, MenuList, WithExit, &Redraw, &Choice, &PickedLine);
     if (Key == CreateCharacter_KeyEscape) {
-      return;
+      goto L_Abandon;
     }
   } while (!(Key == CreateCharacter_KeyEnter));
   {
@@ -594,7 +600,7 @@ void CreateCharacter(void)
   do {
     Key = ChooseFromList(S("\000"), S("\000"), CreateCharacter_MenuHeadingColor, CreateCharacter_MenuLineColor, CreateCharacter_MenuHighlightColor, CreateCharacter_MenuLeftCol, CreateCharacter_MenuTopRow, CreateCharacter_MenuRightCol, CreateCharacter_MenuBottomRow, MenuList, WithExit, &Redraw, &Choice, &PickedLine);
     if (Key == CreateCharacter_KeyEscape) {
-      return;
+      goto L_Abandon;
     }
   } while (!(Key == CreateCharacter_KeyEnter));
   (*FPD(TCharacter (*), NewCharacter)).Alignment = ClassAlignmentChoices[(*FPD(TCharacter (*), NewCharacter)).ClassCombo][Choice];
@@ -666,7 +672,7 @@ void CreateCharacter(void)
                 RollAttempt = 1;
                 for (;;) {
                     AbilityRoll = RollDice(CreateCharacter_AbilityDiceCount, CreateCharacter_AbilityDiceSides);
-                    switch (RaceIndex) {
+                    switch ((*FPD(TCharacter (*), NewCharacter)).Race) {
                     case RaceDwarf:
                     {
                       switch (AbilityIndex) {
@@ -984,7 +990,13 @@ void CreateCharacter(void)
   EditCharacterIcon();
   SaveCharacter(NewCharacter, S("\000"));
   SelectedCharacter = SavedSelection;
-  rtl_freemem(NewCharacter, CharacterSize);
+  goto L_Done;
+L_Abandon:
+  ;
+  FreeMenuList(&MenuList);
+L_Done:
+  ;
+  FreeCharacter(NewCharacter);
 }
 
 /* ovl16:1F37. Drops the selected character from the party, the D function of the training-hall menu
@@ -1305,10 +1317,16 @@ void ModifyCharacter(void)
      (+$33..+$6A), so index 0 is the byte at +$32, HpMax, and HpMax becomes 1 before the hit-point
      gain is added (range checks are off in this build). Whether Listed = 0 can be reached is for
      ChooseSpellFromList (ovl19) to say.
+     Fix of the original (fixes/train-mage-no-spell.patch): a magic-user who rises with no spell left to learn ends the
+     list with Listed = 0 and ChosenSpell 0, and HpMax became 1 (the current hit points then stood above it until the
+     next heal; seen in the oracle). The spell is now marked known only when one was chosen.
      QUIRK ovl16:2C9D: Experience := NewExperience (the cut to one below the level after next) runs before the refusals
      ('We do not train that class here', 'Not Enough Experience') and before the 'Do you wish to train?' confirmation, so
      opening Train with enough experience for two levels lowers the experience even when the player declines or is
-     refused; kept. */
+     refused; kept.
+     Fix of the original (fixes/train-xp-after-confirm.patch): the cut now comes after the player answers Y, so
+     declining, or being refused by a hall that does not train the class, no longer costs the experience. The refusals
+     read TrainableBits, worked out before the cut, so they answer as before. */
 void TrainCharacter(void)
 {
   POOL_TRACE("TrainCharacter");
@@ -1420,9 +1438,6 @@ void TrainCharacter(void)
           }
         }
       }
-      if (NewExperience > 0) {
-        w1->Experience = NewExperience;
-      }
       if (StingCheat == 0) {
         if ((u8)((*FPD(TGameVars (*), GameVars2))[680] & ClassBitMask) == 0) {
           FlashMessageLine(S("\036We don't train that class here"), TrainCharacter_MessageColor);
@@ -1461,6 +1476,9 @@ void TrainCharacter(void)
       if (AskYesNo(S("\026Do you wish to train\077 "), TrainCharacter_PromptTitleColor, TrainCharacter_PromptWordColor, TrainCharacter_PromptHotColor) != 'Y') {
         return;
       }
+      if (NewExperience > 0) {
+        w1->Experience = NewExperience;
+      }
       ShowFlashMessage(S("\022Congratulations..."));
       if (StingCheat == 0) {
         PayGold(TrainCharacter_TrainCost, SelectedCharacter);
@@ -1496,7 +1514,9 @@ void TrainCharacter(void)
         } while (!(((ChosenSpell > 0)) || ((Listed == 0))));
         /* QUIRK ovl16:2F95: also runs if Listed = 0 chose no spell, then ChosenSpell 0 writes HpMax
            (+$32) because KnownSpells is declared [1..$38], so index 0 is the byte below it */
-        w1->KnownSpells[ChosenSpell - 1] = 1;
+        if (ChosenSpell > 0) {
+          w1->KnownSpells[ChosenSpell - 1] = 1;
+        }
       }
       HpRoll = RollHitPoints(SelectedCharacter, AllowedBits);
       HpGain = (HpRoll / TrainedCount);
@@ -1530,7 +1550,10 @@ void TrainCharacter(void)
      never assigns (whatever the previous frame left there).
      QUIRK ovl16:3263: the loop end test `Count > MaxPlayerMembers - 1` reads Count, which is assigned only inside the
      branch of Enter or A on a line that does not yet start with '*'; Next, Prev or a line that already starts with '*'
-     reach the test with Count never set (first pass) or stale; kept. */
+     reach the test with Count never set (first pass) or stale; kept.
+     Fix of the original (fixes/add-character-menu-locals.patch): the call passes WithExit 0 (the prompt words 'Add Exit'
+     already hold Exit; a stale nonzero byte showed Exit twice), and Count starts at 0, so Next, Prev or a line already
+     added no longer end the menu by a stale value; an add still counts the party's player-run members before it decides. */
 void AddSavedCharacters(void)
 {
   POOL_TRACE("AddSavedCharacters");
@@ -1552,8 +1575,9 @@ void AddSavedCharacters(void)
   Choice = 0;
   Selected = List;
   Redraw = 1;
+  Count = 0;
   do {
-    Key = ChooseFromList(S("\021Add a character: "), S("\010Add Exit"), 0xD, 0xA, 0xF, 1, 2, 0x26, 0x16, List, WithExit, &Redraw, &Choice, &Selected);
+    Key = ChooseFromList(S("\021Add a character: "), S("\010Add Exit"), 0xD, 0xA, 0xF, 1, 2, 0x26, 0x16, List, 0, &Redraw, &Choice, &Selected);
     if (((Key == AddSavedCharacters_KeyEnter)) || ((Key == AddSavedCharacters_KeyAdd))) {
       if ((*FPD(TMenuLine (*), Selected)).Text[1] != '*') {
         NewChar = rtl_getmem(CharacterSize);
@@ -1579,7 +1603,7 @@ void AddSavedCharacters(void)
               Count++;
             }
           } else {
-            rtl_freemem(NewChar, CharacterSize);
+            FreeCharacter(NewChar);
           }
         }
       }

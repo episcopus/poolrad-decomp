@@ -570,12 +570,18 @@ void ProbeStep(PCharacter Who, u8 Dir, u8 (*Occupant), u8 (*Tile))
      QUIRK ovl31:0E41: the search for an existing body record tests BodyTable[SharedLoopIndex] (the sprite list
      loop counter of FreeSpriteList) every time, not BodyTable[I]; I only counts to 9.
      QUIRK ovl31:0E69: the early exit skips the closing SetSoundDriverIdle(10).
-     QUIRK ovl31:0E14: the frame holds two bytes no code uses (Spare). */
+     QUIRK ovl31:0E14: the frame holds two bytes no code uses (Spare).
+     Fix of the original (fixes/body-table-bound.patch): the search tests BodyTable[I], and its exit runs the closing
+     SetSoundDriverIdle too. A new body takes the next record only while BodyTable has room; when the eight are used it
+     takes one a revived combatant left cleared (PlaceCombatant), and with none it leaves no record (the body tile is
+     still drawn). The original wrote a ninth record past BodyTable into BodyCount and the CombatMap pointer after it,
+     which a battle with more than eight dead could do. */
 void RemoveCombatant(PCharacter Who)
 {
   POOL_TRACE("RemoveCombatant");
   u8 Index = 0;
   u8 I = 0;
+  u8 Slot = 0;
   s8 DX = 0;
   s8 DY = 0;
   s8 CellX = 0;
@@ -587,10 +593,11 @@ void RemoveCombatant(PCharacter Who)
     DelayByGameSpeed();
   } else {
     I = 1;
-    while (((I < 9)) && ((BodyTable[SharedLoopIndex - 1].Who != Who))) {
+    while (((I < 9)) && ((BodyTable[I - 1].Who != Who))) {
       I++;
     }
     if (I < 9) {
+      SetSoundDriverIdle(AfterRemoval);
       return;
     }
     Index = CombatantIndex(Who);
@@ -614,14 +621,35 @@ void RemoveCombatant(PCharacter Who)
     }
     FlushPictureChanges();
     if ((*FPD(TCombatant (*), (*FPD(TCharacter (*), Who)).Combat)).NoBody == 0) {
-      BodyCount++;
-      BodyTable[BodyCount - 1].Tile = (*FPD(TCombatMap (*), CombatMap)).Cells[CellY][CellX];
+      Slot = 0;
+      if (BodyCount < MaxBodies) {
+        BodyCount++;
+        Slot = BodyCount;
+      } else {
+        {
+          {
+            I = MaxBodies;
+            for (;;) {
+                if (BodyTable[I - 1].Who == 0) {
+                  Slot = I;
+                }
+              if (I == 1) break;
+              I--;
+            }
+          }
+        }
+      }
+      if (Slot != 0) {
+        BodyTable[Slot - 1].Tile = (*FPD(TCombatMap (*), CombatMap)).Cells[CellY][CellX];
+      }
       if ((*FPD(TCombatMap (*), CombatMap)).Cells[CellY][CellX] != CloudTile) {
         (*FPD(TCombatMap (*), CombatMap)).Cells[CellY][CellX] = BodyTile;
       }
-      BodyTable[BodyCount - 1].Who = Who;
-      BodyTable[BodyCount - 1].X = CellX;
-      BodyTable[BodyCount - 1].Y = CellY;
+      if (Slot != 0) {
+        BodyTable[Slot - 1].Who = Who;
+        BodyTable[Slot - 1].X = CellX;
+        BodyTable[Slot - 1].Y = CellY;
+      }
     }
     PlaySound(SoundCombatantDies);
     DelayByGameSpeed();
