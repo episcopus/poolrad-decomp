@@ -52,6 +52,8 @@ STAGE = BUILD / "stage"
 LINK = BUILD / "link"
 GAME = BUILD / "game"
 SERIES = PORT / "patches/series"
+VERSION = PORT / "VERSION"
+VERSION_MARK = "@PORT_VERSION@"      # credits.patch writes it where the credits show the port's version
 
 
 class BuildError(Exception):
@@ -96,6 +98,13 @@ def stage(patches: list[str]) -> None:
             raise BuildError("%s does not apply to src/ any more (refresh it):\n%s%s" % (name, r.stdout, r.stderr))
     for leftover in STAGE.glob("*.rej"):
         raise BuildError("patch left %s" % leftover.name)
+    version = VERSION.read_text().strip()
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise BuildError("%s holds %r, not a version MAJOR.MINOR.PATCH" % (VERSION, version))
+    for p in STAGE.glob("*.PAS"):                 # the port's version where a patch marked it (the credits screen)
+        text = p.read_text()
+        if VERSION_MARK in text:
+            p.write_text(text.replace(VERSION_MARK, version))
 
 
 def staged_sources() -> dict[str, str]:

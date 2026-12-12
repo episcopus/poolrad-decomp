@@ -49,8 +49,9 @@ prof: game ref
 # sound-check proves the driver instead
 SOUND_PATCHES := tandy-sound.patch tandy-strike.patch
 # and without the Fix entry of the Camp menu (its text is on screen in every camp the sessions open): the Fix code
-# stays in, unreachable, so the replay proves it changes nothing else (the rest it shares with the Rest command)
-MENU_PATCHES := fix-menu.patch
+# stays in, unreachable, so the replay proves it changes nothing else (the rest it shares with the Rest command);
+# and without the credits line (the title sequence of every session shows it)
+MENU_PATCHES := fix-menu.patch credits.patch
 
 sessions:
 	$(PY) tools/build.py --ref $(foreach p,$(SOUND_PATCHES) $(MENU_PATCHES),--without $(p))
@@ -81,7 +82,7 @@ play:
 dist: game
 	rm -rf build/dist && mkdir -p build/dist
 	cp build/game/START.EXE build/game/GAME.OVR build/dist/
-	perl -pe 's/\r?\n/\r\n/' INSTALL.TXT > build/dist/INSTALL.TXT
+	perl -pe 's/\r?\n/\r\n/; s/\@PORT_VERSION\@/'"$$(cat VERSION)"'/g' INSTALL.TXT > build/dist/INSTALL.TXT
 	cd build/dist && shasum -a 256 START.EXE GAME.OVR | perl -pe 's/\r?\n/\r\n/' > SHA256.TXT
 	@echo "dist: build/dist (START.EXE, GAME.OVR, INSTALL.TXT, SHA256.TXT)"
 

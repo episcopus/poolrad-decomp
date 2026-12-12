@@ -1,7 +1,8 @@
 POOL OF RADIANCE (PC), REBUILT: NO CODE WHEEL, FASTER, NEW TANDY SOUND
 
 This is the PC game (version 1.3) linked again from its decompiled Turbo
-Pascal source, with these changes:
+Pascal source, with these changes. This build is version @PORT_VERSION@ of the
+rebuild; its credits screen says so (REMASTERED BY: EPISCOPUS - V@PORT_VERSION@).
 
 - The game no longer asks for a code word from the translation wheel. The
   title screens play, then the character menu comes up.
@@ -9,6 +10,36 @@ Pascal source, with these changes:
   readied weapon is darts could freeze the game when an enemy stood next to
   it (the character's panel redrawn over and over, no key answered). Such a
   character now throws its darts and the battle goes on.
+- Other bugs of the original are fixed, in its code (the data files and
+  saved games are unchanged). Character creation: the races' ability
+  changes now apply. Combat: Mirror Image takes weapon hits, Protection
+  from Evil gives attackers -2, a diagonal step you cannot pay for says
+  Blocked instead of drawing parting shots, the dwarf and gnome bonus
+  against giants works, magic resistance no longer makes the final boss
+  immune, a battle with more than eight dead no longer overwrites the
+  map's data. Spells: Magic Missile fires a missile at level 1, Dispel
+  Magic works on every target, scribing from several scrolls no longer
+  stalls, the character sheet no longer swaps Haste and Slow. Training
+  takes the experience only after you confirm, a magic-user with no spell
+  left to learn no longer drops to 1 maximum hit point, and the Add
+  Character menu no longer shows Exit twice or closes by itself. Selling a
+  stack pays for the stack, an overloaded character can no longer create
+  coins, traded coins move their weight, Enter at Sell Keep does what is
+  highlighted, a character with no items keeps an appraised gem, Strength
+  19 and up can bash locks. Random treasure has no blank items and can
+  hold the Wand and Javelin of Lightning, Extra Healing has its name, the
+  shaman's Bracers AC 2 give AC 2. Scripts: the Kovel Mansion cabinet's
+  CAST KNOCK needs the spell, robberies take items at the area's chance, a
+  script's wait passes the time it names. The clock no longer falls back
+  each hour, and a few memory leaks are gone (fixes/README.md in the
+  source lists them all).
+- The Camp menu has a new command, Fix (F): the party casts Cure Light
+  Wounds on whoever needs it, memorizes a spell in every empty slot and
+  rests, over and over, until everyone is healed and every spell is
+  memorized. The spells cast during the Fix come back in the same slots. A
+  wandering monster ends the Fix and the camp, and a key press asks to
+  stop resting. The Camp menu line no longer shows the title Camp:, so the
+  new entry fits.
 - The game is faster. On Tandy video (POOL.CFG video T) the drawing: text,
   the 3D view, sprites, pictures, window clears. On every machine: loading
   and the computer's work in combat (who can see and reach whom, which way to
