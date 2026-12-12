@@ -27,14 +27,19 @@ A checkpoint is the game state (DGROUP's data with the overlay manager's own var
 heap, the video planes; offsets from the port's link map, so a patch that moves a global needs a comparison by
 name first), the screen, the number of Random calls and of timer interrupts. The stack and the overlay buffer
 are left out (stale frames; the overlay code itself, which the port's patches change). Where a fix of the original
-(fixes/) corrects what the player sees, fixes/expected.toml names the checkpoint: there the screen must differ from
-the original's and the rest of the state must not. At the end also:
+(fixes/) corrects what the player sees, fixes/expected.toml names the checkpoint ([[screen]]): there the screen must
+differ from the original's and the rest of the state must not. Where a fix changes the game itself ([[state]]: a
+character's abilities, memory a leak no longer keeps), the state from its checkpoint on is not compared (nor the screen
+or the files it names), and some of it must differ. At the end also:
 
-  random     every Random call: kind, range and result; the caller too, except the draw of the code wheel
-             routine (ovl02), which the port makes at another offset of a shorter routine
+  random     every Random call: kind, range and result; the caller too, by routine (the routine of the link map's
+             publics the call returns into, `ovl24:RUNAREASTEP`): a fix or patch moves code inside a unit, so the
+             offsets differ where the routines do not. The original's map is build/rebuild's (`make rebuild`). The
+             draw of the code wheel routine (ovl02), which the port makes in a shorter routine, is left out
   files      the files opened, and the bytes of the files written (saved games), GAME.OVR (the port's own)
              excepted and the ranges of tools/c/known_differences.toml masked (SaveGame writes stale stack
-             bytes, whitepaper appendix C; the port's stack history differs where the wheel was)
+             bytes, whitepaper appendix C; the port's stack history differs where the wheel was), and those a
+             [[state]] entry of fixes/expected.toml names
   sound      every call of PlaySound and SetSoundDriverIdle (res03's Pascal front end) with its argument,
              in order: what the game asks the sound driver to do. Not the chip writes: in a replay the timer
              interrupts that step the driver are raised at chunk boundaries of the emulator (every 50,000
@@ -74,15 +79,67 @@ MASKED = (0, 0)                 # DS offsets [lo, hi) of the overlay manager's v
 EXPECTED = ROOT / "fixes/expected.toml"
 EXPECT: dict[str, str] = {}     # during the port's replay: label -> the original's screen digest where a fix changes it
 EXPECT_SEEN: set[str] = set()   # those labels whose screen differed, as expected
+ORIGINAL_MAP = ROOT / "build/rebuild/POOL.MAP"   # the original's link map (make rebuild links it byte for byte)
+# during the port's replay, the [[state]] entry of fixes/expected.toml for the session: {"from", "screen", "files"};
+# "active" once its checkpoint is reached, "seen" the checkpoints and files that differed, "original" the original's
+# checkpoints by label (in order)
+DIFFER: dict = {}
+
+
+def active_entries(kind: str, session: str) -> list[dict]:
+    """The fixes/expected.toml entries of `kind` (screen, state) for `session`, of fixes named in fixes/series."""
+    sys.path.insert(0, str(ROOT / "fixes"))
+    import apply as fixes
+    active = {f.name for f in fixes.series()}
+    return [e for e in tomllib.loads(EXPECTED.read_text()).get(kind, []) if e["session"] == session and e["fix"] in active]
 
 
 def expected_labels(session: str) -> list[str]:
     """The checkpoints of `session` whose screen a fix of fixes/series changes on purpose (fixes/expected.toml)."""
-    sys.path.insert(0, str(ROOT / "fixes"))
-    import apply as fixes
-    active = {f.name for f in fixes.series()}
-    return [e["checkpoint"] for e in tomllib.loads(EXPECTED.read_text()).get("screen", [])
-            if e["session"] == session and e["fix"] in active]
+    return [e["checkpoint"] for e in active_entries("screen", session)]
+
+
+def routine_table(map_path: Path) -> dict[str, list[tuple[int, str]]]:
+    """Unit id -> [(offset, public name)] sorted, from a link map: an overlay unit's publics are at its stub's segment
+    with offsets in its code, a resident unit's at its code segment."""
+    segs, _ = tp.read_map(map_path)
+    by_seg: dict[int, list[tuple[int, str]]] = {}
+    for line in map_path.read_text(errors="replace").splitlines():     # every public (read_map keeps one per name)
+        parts = line.split()
+        if len(parts) == 2 and len(parts[0]) == 9 and parts[0][4] == ":" and not parts[1].startswith("@"):
+            try:
+                seg, off = int(parts[0][:4], 16), int(parts[0][5:], 16)
+            except ValueError:
+                continue
+            by_seg.setdefault(seg, []).append((off, parts[1].upper()))
+    units = tomllib.loads((ROOT / "re/units.toml").read_text())
+    out = {}
+    for u in units.get("overlay", []) + units.get("resident", []):
+        seg = segs.get(u["id"].upper())
+        if seg:
+            out[u["id"]] = sorted(by_seg.get(seg[0] >> 4, []))
+    return out
+
+
+def resident_ids() -> dict[int, str]:
+    """The original's code segment of each resident unit -> its id: how trace.locate prints a resident caller."""
+    units = tomllib.loads((ROOT / "re/units.toml").read_text())
+    return {int(u["code_start"].split(":")[0], 16): u["id"] for u in units.get("resident", []) if u.get("code_start")}
+
+
+def routine_of(caller, table: dict, residents: dict) -> str:
+    """`ovl24:0E13` (or a resident `SSSS:OOOO`) as `ovl24:NAME`, the routine of the map's publics it falls in; the
+    caller as it is where the map does not say."""
+    text = str(caller)
+    unit, _, off = text.partition(":")
+    try:
+        offset = int(off, 16)
+        if not unit.startswith("ovl"):
+            unit = residents[int(unit, 16)]
+    except (ValueError, KeyError):
+        return text
+    names = [n for o, n in table.get(unit, []) if o <= offset]
+    return "%s:%s" % (unit, names[-1]) if names else text
 
 
 def overlay_vars() -> tuple[int, int]:
@@ -116,10 +173,30 @@ def checkpoint(m, label: str) -> dict:
             screen = original
         else:
             screen = "equal to the original's, which fixes/expected.toml says a fix changes"
-        return {"label": label, "state": game_state(m, original), "screen": screen,
-                "random_calls": len(m.random_log), "irq0": m.irq0_raised}
-    return {"label": label, "state": game_state(m), "screen": screen,
-            "random_calls": len(m.random_log), "irq0": m.irq0_raised}
+        got = {"label": label, "state": game_state(m, original), "screen": screen,
+               "random_calls": len(m.random_log), "irq0": m.irq0_raised}
+    else:
+        got = {"label": label, "state": game_state(m), "screen": screen,
+               "random_calls": len(m.random_log), "irq0": m.irq0_raised}
+    return differ_as_expected(got)
+
+
+def differ_as_expected(got: dict) -> dict:
+    """From the checkpoint of the session's [[state]] entry on, the original's state (and screen, with `screen = true`)
+    stands for the port's where they differ, counted in DIFFER["seen"]."""
+    if not DIFFER:
+        return got
+    if got["label"] == DIFFER["from"]:
+        DIFFER["active"] = True
+    queue = DIFFER["original"].get(got["label"])
+    if not DIFFER["active"] or not queue:
+        return got
+    want = queue.pop(0)
+    for key in ("state", "screen") if DIFFER["screen"] else ("state",):
+        if got[key] != want[key]:
+            DIFFER["seen"] += 1
+            got[key] = want[key]
+    return got
 
 
 replay.checkpoint = checkpoint  # the Recorder and the Player both call it by this name
@@ -268,7 +345,7 @@ def ran_to_end(player, rec) -> bool:
             and "the recording has no more of those" in player.first_difference)
 
 
-def compare(os_, om, ps, pm, player, prec) -> tuple[list[str], list[str]]:
+def compare(os_, om, ps, pm, player, prec, routines) -> tuple[list[str], list[str]]:
     """(differences, notes) between the original's run and the port's replay."""
     diffs, notes = [], []
     if player.first_difference and not ran_to_end(player, prec):
@@ -287,14 +364,22 @@ def compare(os_, om, ps, pm, player, prec) -> tuple[list[str], list[str]]:
             diffs.append("random call %d: original %s %s -> %s from %s, port %s %s -> %s from %s" % (
                 i, a.kind, a.range, a.result, a.caller, b.kind, b.range, b.result, b.caller))
             break
-        if a.caller != b.caller and not (str(a.caller).startswith(WHEEL_UNIT) and str(b.caller).startswith(WHEEL_UNIT)):
-            diffs.append("random call %d: caller original %s, port %s" % (i, a.caller, b.caller))
+        if str(a.caller).startswith(WHEEL_UNIT) and str(b.caller).startswith(WHEEL_UNIT):
+            continue
+        ra, rb = routine_of(a.caller, *routines["original"]), routine_of(b.caller, *routines["port"])
+        if ra != rb:
+            diffs.append("random call %d: caller original %s (%s), port %s (%s)" % (i, ra, a.caller, rb, b.caller))
             break
     notes.append("%d random calls equal" % min(len(ol), len(pl)))
     if os_["files_opened"] != ps["files_opened"]:
         diffs.append("files opened: original %s, port %s" % (os_["files_opened"], ps["files_opened"]))
     known = known_differences()
     ow, pw = written(om, known), written(pm, known)
+    for name in DIFFER.get("files", []):        # the files a fix changes on purpose ([[state]])
+        for k in [k for k in ow if k.endswith("\\" + name.upper()) and k in pw]:
+            if ow[k] != pw[k]:
+                DIFFER["seen"] += 1
+            pw[k] = ow[k]
     if ow != pw:
         diffs.append("files written differ: %s" % sorted(k for k in set(ow) | set(pw) if ow.get(k) != pw.get(k)))
     if om.sound_calls != pm.sound_calls:
@@ -325,6 +410,13 @@ def main(argv=None) -> int:
         print("sessions: no usable reference build in %s (%s): make -C ports/dos ref" % (LINK, e))
         return 1
     port.name = "ports/dos"
+    if tp.ci(ORIGINAL_MAP.parent, ORIGINAL_MAP.name) is None:
+        print("sessions: no map of the original in %s (Random callers are compared by routine): make rebuild"
+              % ORIGINAL_MAP.parent)
+        return 1
+    residents = resident_ids()
+    routines = {"original": (routine_table(tp.ci(ORIGINAL_MAP.parent, ORIGINAL_MAP.name)), residents),
+                "port": (routine_table(tp.ci(LINK, "POOL.MAP")), residents)}
     names = a.session or sorted(p.stem for p in SESSIONS.glob("*.keys"))
     failed = []
     for name in names:
@@ -347,13 +439,35 @@ def main(argv=None) -> int:
         EXPECT.clear()
         EXPECT.update({w["label"]: w["screen"] for ws in prec.checkpoints.values() for w in ws if w["label"] in labels})
         EXPECT_SEEN.clear()
+        DIFFER.clear()
+        states = active_entries("state", name)
+        if len(states) > 1:
+            print("[%s] DIFFERS: fixes/expected.toml has %d [[state]] entries for it; give it one" % (name, len(states)))
+            failed.append(name)
+            continue
+        if states:
+            original: dict[str, list] = {}
+            for at in sorted(prec.checkpoints):
+                for w in prec.checkpoints[at]:
+                    original.setdefault(w["label"], []).append(w)
+            DIFFER.update({"from": states[0]["from"], "screen": bool(states[0].get("screen")),
+                           "files": states[0].get("files", []), "active": False, "seen": 0, "original": original})
         layout.use(port)
         try:
             ps, player = replay.replay(prec, prepare=prepare, max_insns=golden.session_limit(text))
         finally:
             EXPECT.clear()
         pm = ps.pop("_machine")
-        diffs, notes = compare(os_, om, ps, pm, player, prec)
+        diffs, notes = compare(os_, om, ps, pm, player, prec, routines)
+        if DIFFER and not player.first_difference:
+            if not DIFFER["active"]:
+                diffs.append("fixes/expected.toml: no checkpoint %s, where a fix changes the game" % DIFFER["from"])
+            elif not DIFFER["seen"]:
+                diffs.append("fixes/expected.toml says a fix changes the game from checkpoint %s; it did not" % DIFFER["from"])
+            else:
+                notes.append("from checkpoint %s on, %d checkpoints and files differ as a fix of the original intends "
+                             "(fixes/expected.toml)" % (DIFFER["from"], DIFFER["seen"]))
+        DIFFER.clear()
         for label in labels:
             if label not in EXPECT_SEEN and not player.first_difference:
                 diffs.append("checkpoint %s: fixes/expected.toml says a fix changes its screen; it did not" % label)

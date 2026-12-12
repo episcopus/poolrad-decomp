@@ -1,10 +1,18 @@
-# fixes/expected.toml: the session checkpoints whose screen a fix of the original changes on purpose (fixes/README.md).
+# fixes/expected.toml: where a fix of the original makes a recorded session differ on purpose (fixes/README.md).
 #
-# The recorded sessions (tests/sessions) are the original's runs, bugs included, so a fix that corrects what the player
-# sees makes a recorded screen differ. Each entry names one such checkpoint: `make c-golden` (tools/c/c_golden.py) passes it
-# to the replay as `--expect`, and there the screen must differ from the original's while DGROUP and the heap still equal
-# it. Any other difference still fails, and so does an entry whose screen no longer differs. Only fixes named in
-# fixes/series count: an entry of a fix taken out of the series is ignored.
+# The recorded sessions (tests/sessions) are the original's runs, bugs included, so a fix shows in them. Two kinds of entry:
+#
+# [[screen]]  a checkpoint whose screen the fix changes and nothing else: there the screen must differ from the original's
+#             while DGROUP and the heap still equal it (`make c-golden` passes it to the replay as `--expect`).
+# [[state]]   a fix that changes the game itself from checkpoint `from` on (a character's abilities, memory a leak no longer
+#             keeps): there and at every later checkpoint DGROUP and the heap are not compared, nor the screen when
+#             `screen = true`, nor the written files `files` names; at least one of them must differ. The session must still
+#             make the same reads in the same order and the same Random calls (kind, range, result) to the end.
+#             `make c-golden` passes it as `--differ-from`, `--differ-screens` and `--differ-file`.
+#
+# `make -C ports/dos sessions` applies both the same way. Any other difference still fails, and so does an entry whose
+# difference no longer shows. Only fixes named in fixes/series count: an entry of a fix taken out of the series is
+# ignored.
 
 # stale-location-line.patch: saved game A starts on the Slums' east edge; these sessions step through the gate into New
 # Phlan, where the original still shows the Slums' "15,4 E" and the fix shows the arrival cell "0,4 E" (the time differs
@@ -33,3 +41,20 @@ checkpoint = "key13"
 fix = "stale-location-line.patch"
 session = "temple-heal"
 checkpoint = "key46"
+
+# racial-ability-adjustments.patch: Mira, an elf magic-user, now gets the elf's +1 Dexterity and -1 Constitution when her
+# abilities are rolled (read 460000 is the first checkpoint after the roll). Her sheet, the game's copy of her and her saved
+# file MIRA.CHA differ from then on.
+[[state]]
+fix = "racial-ability-adjustments.patch"
+session = "create-elf-mage"
+from = "read460000"
+screen = true
+files = ["MIRA.CHA"]
+
+# menu-leaks.patch: the shop's menus free their lists when they close, so from the first shop menu closed (key49) the heap
+# holds less than the original's. Every screen is the original's.
+[[state]]
+fix = "menu-leaks.patch"
+session = "shop-buy"
+from = "key49"

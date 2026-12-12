@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """c_golden.py: play every session on the C translation and compare it with the original (SPEC 8.5, Phase 7).
 
-  .venv/bin/python tools/c/c_golden.py [--session NAME ...] [--export] [--keep-going]
+  .venv/bin/python tools/c/c_golden.py [--session NAME ...] [--export] [--keep-going] [--data DIR]
   make c-golden [SESSION=name]
 
 For each `tests/sessions/NAME.keys` this exports the oracle's run of the original (build/c/replay/NAME.rpl;
@@ -12,7 +12,12 @@ match. Exit status 1 when any session differs.
 
 The translation is of src/ with the fixes of the original (fixes/series), so a fix that corrects what the player sees
 changes a recorded screen: fixes/expected.toml lists those checkpoints, passed to the replay as `--expect` (the screen
-must differ there, the rest of the state must not).
+must differ there, the rest of the state must not). A fix that changes the game itself is a `[[state]]` entry there,
+passed as `--differ-from` (with `--differ-screens` and `--differ-file`): from that checkpoint on the state may differ, the
+reads and the Random calls may not.
+
+--data names the game's files (default poolrad/): the recordings were made with the pinned inputs only, so a saved game
+left in poolrad/SAVE by a later run (`make inputs` reports it) shows in the load menu and fails every session that loads one.
 """
 from __future__ import annotations
 
@@ -33,15 +38,27 @@ EXPECTED = ROOT / "fixes/expected.toml"
 
 
 def expected() -> dict[str, list[str]]:
-    """session name -> checkpoint labels whose screen a fix in fixes/series changes on purpose (fixes/expected.toml)."""
+    """session name -> the replay's arguments for the differences fixes in fixes/series make on purpose
+    (fixes/expected.toml): `--expect LABEL` per [[screen]] entry, `--differ-from LABEL` and the rest per [[state]] entry."""
     import tomllib
     sys.path.insert(0, str(ROOT / "fixes"))
     import apply as fixes
     active = {f.name for f in fixes.series()}
+    table = tomllib.loads(EXPECTED.read_text())
     out: dict[str, list[str]] = {}
-    for e in tomllib.loads(EXPECTED.read_text()).get("screen", []):
+    for e in table.get("screen", []):
         if e["fix"] in active:
-            out.setdefault(e["session"], []).append(e["checkpoint"])
+            out.setdefault(e["session"], []).extend(["--expect", e["checkpoint"]])
+    for e in table.get("state", []):
+        if e["fix"] not in active:
+            continue
+        args = out.setdefault(e["session"], [])
+        if "--differ-from" in args:
+            raise SystemExit("fixes/expected.toml: two [[state]] entries for %s; give it one, from the earlier checkpoint"
+                             % e["session"])
+        args += ["--differ-from", e["from"]] + (["--differ-screens"] if e.get("screen") else [])
+        for f in e.get("files", []):
+            args += ["--differ-file", f]
     return out
 
 
@@ -59,6 +76,7 @@ def main(argv=None) -> int:
     ap.add_argument("--session", action="append")
     ap.add_argument("--export", action="store_true", help="export again even if the replay file is current")
     ap.add_argument("--keep-going", action="store_true")
+    ap.add_argument("--data", type=Path, default=ROOT / "poolrad", help="the game's files (default poolrad/)")
     a = ap.parse_args(argv)
     if not REPLAY.exists():
         print("build the replay tool first: make c-build", file=sys.stderr)
@@ -82,12 +100,11 @@ def main(argv=None) -> int:
                 continue
             print("[%s] exported in %.0fs" % (n, time.time() - t))
         t = time.time()
-        cmd = [str(REPLAY), "--data", str(ROOT / "poolrad"), "--save", str(ROOT / "build/c/save")]
-        for label in expect.get(n, []):
-            cmd += ["--expect", label]
+        cmd = [str(REPLAY), "--data", str(a.data), "--save", str(ROOT / "build/c/save")] + expect.get(n, [])
         p = subprocess.run(cmd + [str(rpl)], capture_output=True, text=True)
         lines = [l for l in p.stdout.splitlines() if l.strip()]
-        print("\n".join(lines[-(4 if n in expect else 3):]) + "  (%.1fs)" % (time.time() - t))
+        extra = sum(1 for x in ("--expect", "--differ-from") if x in expect.get(n, []))
+        print("\n".join(lines[-(3 + extra):]) + "  (%.1fs)" % (time.time() - t))
         if p.returncode != 0:
             rc = 1
             if not a.keep_going:

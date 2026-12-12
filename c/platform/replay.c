@@ -1,10 +1,14 @@
 /* replay.c: the headless platform: plays a recording of the original game (tools/c/export_replay.py) against the
  * C translation and compares the screen with the original's at every recorded checkpoint.
  *
- *   poolrad_replay --data DIR [--save DIR] [--dump PREFIX] [--screens4 FILE] [--expect LABEL ...] SESSION.rpl
+ *   poolrad_replay --data DIR [--save DIR] [--dump PREFIX] [--screens4 FILE] [--expect LABEL ...]
+ *                  [--differ-from LABEL [--differ-screens] [--differ-file NAME ...]] SESSION.rpl
  *
  * --expect names a checkpoint whose screen a fix of the original (fixes/) changes on purpose: there the screen must
  * differ and everything else must still be the original's (fixes/expected.toml, tools/c/c_golden.py).
+ * --differ-from names the checkpoint from which a fix changes the game itself on purpose (a character's abilities, memory a
+ * leak no longer keeps): there and later DGROUP and the heap are not compared (nor the screen with --differ-screens, nor
+ * the files --differ-file names), and at least one of them must differ. The reads and the Random calls still must not.
  *
  * Each read of the outside world (key, clock, PIT, retrace) is answered with the value the original read at the
  * same point of its run. The game takes the same path only if the translation behaves like the original, so a
@@ -88,6 +92,10 @@ static int g_screens_only;
 static const char *g_expect[MAX_EXPECT];
 static int g_nexpect, g_expect_seen[MAX_EXPECT], screens_expected;
 static const char *session_name = "?";
+/* --differ-from LABEL, --differ-screens, --differ-file NAME (fixes/expected.toml [[state]], read by tools/c/c_golden.py) */
+#define MAX_DIFFER_FILES 8
+static const char *g_differ_from, *g_differ_files[MAX_DIFFER_FILES];
+static int g_differ_screens, g_ndiffer_files, g_differ_active, g_differ_seen, g_differ_files_seen;
 
 /* ---- the recording ----------------------------------------------------------------------------------------- */
 static void load(const char *path)
@@ -414,12 +422,19 @@ static void check_cps(long at)
     }
     screen_digest(scr);
     if (getenv("POOL_SCREENLOG")) {                 /* debugging: every checkpoint's digests, the host's and the original's */
-      fprintf(stderr, "cp %s at %ld host %.16s original %.16s\n", c->label, c->at, scr, c->screen);
+      canon_digest_with(can, c->screen);          /* and whether the state without the screen is the original's */
+      fprintf(stderr, "cp %s at %ld host %.16s original %.16s state %s\n", c->label, c->at, scr, c->screen,
+              strcmp(can, c->canon) == 0 ? "equal" : "differs");
     }
     if (g_dump && getenv("POOL_DUMPALL")) {
       dump_screen(c->label);                      /* debugging: every checkpoint's screen, not only the ones that differ */
     }
-    if (expected_at(c->label)) {
+    if (g_differ_from && !g_differ_active && strcmp(c->label, g_differ_from) == 0) {
+      g_differ_active = 1;                        /* from here on the fix's changes to the game are expected */
+    }
+    if (g_differ_active && g_differ_screens && strcmp(scr, c->screen) != 0) {
+      g_differ_seen++;                            /* the screen of a game the fix changed */
+    } else if (expected_at(c->label)) {
       if (strcmp(scr, c->screen) == 0) {
         screens_bad++;
         if (!failed) {
@@ -434,6 +449,8 @@ static void check_cps(long at)
       canon_digest_with(can, c->screen);
       if (strcmp(can, c->canon) == 0) {
         state_ok++;
+      } else if (g_differ_active) {
+        g_differ_seen++;
       } else {
         state_bad++;
         if (!failed) {
@@ -457,6 +474,8 @@ static void check_cps(long at)
       /* compared above, without the screen */
     } else if (canon_digest(can), strcmp(can, c->canon) == 0) {
       state_ok++;
+    } else if (g_differ_active) {
+      g_differ_seen++;                            /* DGROUP or the heap of a game the fix changed */
     } else {
       state_bad++;
       if (!failed && !g_screens_only) {
@@ -524,6 +543,17 @@ static void check_file(const char *dos, const char *host, void *ctx)
   for (i = 0; i < nwritten; i++) {
     if (strcmp(written[i].name, dos) == 0) {
       w->seen++;
+      {
+        int k;
+        for (k = 0; k < g_ndiffer_files; k++) {
+          if (strcmp(g_differ_files[k], dos) == 0 || (strrchr(dos, '\\') && strcmp(g_differ_files[k], strrchr(dos, '\\') + 1) == 0)) {
+            if (strcmp(written[i].sha, sha) != 0) {
+              g_differ_files_seen++;                /* a file the fix changes on purpose (a saved character) */
+            }
+            return;
+          }
+        }
+      }
       if (strcmp(written[i].sha, sha) != 0) {
         problem("file %s differs from the original's", dos, 0);
         w->bad++;
@@ -577,6 +607,17 @@ static void finish(const char *why)
       }
     }
   }
+  if (g_differ_from && !failed) {
+    if (!g_differ_active) {
+      snprintf(first_problem, sizeof first_problem, "expected difference from checkpoint %s (fixes/expected.toml): no such checkpoint",
+               g_differ_from);
+      failed = 1;
+    } else if (g_differ_seen + g_differ_files_seen == 0) {
+      snprintf(first_problem, sizeof first_problem, "fixes/expected.toml says a fix changes the game from checkpoint %s; it did not",
+               g_differ_from);
+      failed = 1;
+    }
+  }
   if (rtl_random_calls() != expect_random && !failed) {
     snprintf(first_problem, sizeof first_problem, "Random called %u times, the original %u", rtl_random_calls(),
              expect_random);
@@ -588,6 +629,10 @@ static void finish(const char *why)
   if (g_nexpect) {
     printf("[%s] %d of %d screens differ as a fix of the original intends (fixes/expected.toml)\n", session_name, screens_expected,
            g_nexpect);
+  }
+  if (g_differ_from) {
+    printf("[%s] from checkpoint %s on, %d checkpoints and %d files differ as a fix of the original intends (fixes/expected.toml)\n",
+           session_name, g_differ_from, g_differ_seen, g_differ_files_seen);
   }
   printf("[%s] video mode %02Xh, %u video operations, %u Random calls\n", session_name, ega.mode, ega.dirty,
          rtl_random_calls());
@@ -768,6 +813,15 @@ int main(int argc, char **argv)
       }
       g_expect[g_nexpect++] = argv[++i];
     }
+    else if (strcmp(argv[i], "--differ-from") == 0 && i + 1 < argc) g_differ_from = argv[++i];
+    else if (strcmp(argv[i], "--differ-screens") == 0) g_differ_screens = 1;
+    else if (strcmp(argv[i], "--differ-file") == 0 && i + 1 < argc) {
+      if (g_ndiffer_files == MAX_DIFFER_FILES) {
+        fprintf(stderr, "replay: too many --differ-file\n");
+        return 2;
+      }
+      g_differ_files[g_ndiffer_files++] = argv[++i];
+    }
     else if (strcmp(argv[i], "--sound") == 0 && i + 1 < argc) g_sound = argv[++i];
     else if (strcmp(argv[i], "--trace-calls") == 0 && i + 2 < argc) {
       g_trace_lo = atol(argv[++i]);
@@ -778,7 +832,8 @@ int main(int argc, char **argv)
     else rpl = argv[i];
   }
   if (!rpl) {
-    fprintf(stderr, "usage: poolrad_replay --data DIR [--save DIR] [--dump PREFIX] [--sound FILE] [--expect LABEL ...] SESSION.rpl\n");
+    fprintf(stderr, "usage: poolrad_replay --data DIR [--save DIR] [--dump PREFIX] [--sound FILE] [--expect LABEL ...] "
+                    "[--differ-from LABEL [--differ-screens] [--differ-file NAME ...]] SESSION.rpl\n");
     return 2;
   }
   {
