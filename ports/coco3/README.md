@@ -34,6 +34,8 @@ the game through a call gate between two MMU tasks; the game's 48 code banks loa
 
 Step 8.13 (quality of life, `docs/PHASE-8.13.md`): the default game has no code wheel, names the port on the credits screen (`VERSION`), says BASIC where the PC said DOS and the loading screen says the CPU mode and the storage's mode; `make QOL=0 game` builds the PC's game, which the session goldens are (every target that plays a session does).
 
+The camp's Fix command (F: cure, memorize and rest until the party is healed and every spell memorized) is the DOS port's (`../dos/README.md`, "The Fix command"): `scripts/game_build.sh` hands its two patches of the Pascal (`../dos/patches/fix-command.patch`, `fix-menu.patch`) to the translator with the quality of life changes; `CAMP_FIX=0` leaves it out, `CAMP_FIX=code` keeps the code without the menu entry (the sessions, which rest in camp, then show Rest is unchanged: `make baseline CAMP_FIX=code`).
+
 The fixes of the original's bugs (`fixes/README.md` at the repository root: the quick-combat hang with darts) are in the default game too; `QOL=0` leaves them out with the other changes (`scripts/game_build.sh` passes `--faithful` to the translator); `FIXES=1` keeps them in a `QOL=0` game, so the sessions play on a fixed game (`make combat FIXES=1`).
 
 Versions (`docs/VERSIONING.md`): `VERSION` and `CHANGELOG.md` (for players, semantic versioning). A change a player would notice adds its line under `## Unreleased`; `make dist` turns those lines into the next version (the level from their sections), writes `VERSION` and builds every distribution with it; `make release-dry` says what the next one would be, `make changelog-check` checks both files.

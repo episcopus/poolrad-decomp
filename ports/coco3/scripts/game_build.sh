@@ -10,7 +10,17 @@ mkdir -p "$GEN"
 # the fixes of the original's bugs (fixes/README.md) are in by default; POOL_FIXES=0 leaves them out (make QOL=0, the PC's game the goldens
 # are, implies it unless FIXES=1 is given)
 FAITHFUL=$([ "${POOL_FIXES:-${POOL_QOL:-1}}" = 0 ] && echo --faithful || true)
-python3 "$REPO/tools/c/pas2c.py" --profile coco --placement placement.toml --peek-pointers $FAITHFUL --out "$GEN/pre" | tail -1
+# the camp's Fix command (the DOS port's patches, ports/dos/README.md "The Fix command"): a quality of life change, so in with POOL_QOL (the default)
+# and out of the PC's game the goldens are; POOL_CAMP_FIX=code puts in the code without the menu entry (the sessions then show Rest is unchanged)
+CAMP_FIX="${POOL_CAMP_FIX:-$([ "${POOL_QOL:-1}" = 0 ] && echo 0 || echo 1)}"
+export POOL_CAMP_FIX="$CAMP_FIX"          # tools/mkgame.py fixes the translation of the Fix command's code (CAMP_FIX_PATCHES)
+PATCHES=()
+case "$CAMP_FIX" in
+  0) ;;
+  code) PATCHES=(--patch "$REPO/ports/dos/patches/fix-command.patch") ;;
+  *) PATCHES=(--patch "$REPO/ports/dos/patches/fix-command.patch" --patch "$REPO/ports/dos/patches/fix-menu.patch") ;;
+esac
+python3 "$REPO/tools/c/pas2c.py" --profile coco --placement placement.toml --peek-pointers $FAITHFUL ${PATCHES[@]+"${PATCHES[@]}"} --out "$GEN/pre" | tail -1
 python3 tools/prepatch.py "$GEN/pre"   # the dead initialisation of the PC's video tables (docs/HEAP-STUDY.md): 2,000 bytes of DGROUP less
 python3 tools/mkplan.py "$REPO" "$GEN/pre" "${NATIVE_BUDGET:-1300}" > placement-coco.toml
 REPO="$REPO" python3 tools/mkvm.py --coco "$GEN/pre" placement-coco.toml "$GEN/vm"

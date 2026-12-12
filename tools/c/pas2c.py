@@ -940,9 +940,12 @@ def main(argv=None) -> int:
                     "engine (default: the PC heap); only with --profile coco (ports/coco3/placement.toml)")
     ap.add_argument("--peek-pointers", action="store_true", help="the CoCo build: a pointer that is a field of a banked block is read through PEEKP (ports/coco3/src/game/pool.h)")
     ap.add_argument("--faithful", action="store_true", help="translate src/ as it is, without the fixes of fixes/series")
+    ap.add_argument("--patch", action="append", default=[], metavar="FILE",
+                    help="a port's own patch of the Pascal (unified diff, a/ and b/ labels), applied after the fixes; repeatable, in order "
+                    "(the CoCo 3 port's Fix command: ports/coco3/scripts/game_build.sh)")
     ap.add_argument("units", nargs="*", help="unit ids to translate (default: all)")
     a = ap.parse_args(argv)
-    if a.faithful:
+    if a.faithful and not a.patch:
         files = sorted((ROOT / "src").glob("*.PAS"))
     else:                                                    # the fixes of the original (fixes/README.md) on a copy of src/
         import atexit
@@ -952,7 +955,16 @@ def main(argv=None) -> int:
         import apply as fixes
         tmp = Path(tempfile.mkdtemp(prefix="pas2c-src-"))
         atexit.register(shutil.rmtree, tmp, True)
-        files = sorted(fixes.stage(tmp / "src").glob("*.PAS"))
+        stage = tmp / "src"
+        if a.faithful:                                       # src/ as it is, then the port's patches
+            stage.mkdir(parents=True)
+            for f in sorted((ROOT / "src").glob("*.PAS")):
+                shutil.copy(f, stage / f.name)
+        else:
+            fixes.stage(stage)
+        if a.patch:
+            fixes.apply(stage, [Path(f).resolve() for f in a.patch])
+        files = sorted(stage.glob("*.PAS"))
     g = Gen()
     g.coco = a.profile == "coco"
     g.peek = a.peek_pointers

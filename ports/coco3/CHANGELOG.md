@@ -6,6 +6,12 @@ first goes up when an update makes you start over or change hardware, the second
 
 ## Unreleased
 
+### Added
+- Fix in the Camp menu (F): the party casts Cure Light Wounds on whoever needs it, memorizes a spell in every empty slot and rests, over and over,
+  until everyone is healed and every spell is memorized. The spells cast during the Fix come back in the same slots. The rest is the game's own: a
+  wandering monster ends the Fix and the camp, and a key press asks "Stop Resting?". The Camp menu line no longer shows the `Camp:` title, so it fits
+  the screen with the new entry.
+
 ## 1.3.0 - 2026-11-17
 
 ### Added

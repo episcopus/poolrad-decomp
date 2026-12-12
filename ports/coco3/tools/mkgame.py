@@ -274,6 +274,21 @@ for _u, _ps in qol.patches().items():
     PATCHES.setdefault(_u, []).extend(_ps)
 
 
+# the camp's Fix command (scripts/game_build.sh, POOL_CAMP_FIX; the DOS port's patches of OVL15.PAS and OVL20.PAS): the translation passes a spell list given by reference
+# (TFixSpells, a record's Spells) on to another routine as a pointer to the array where the parameter is the array's wrapper (struct PA_u8_21 *): the same address, given
+# the parameter's type here
+CAMP_FIX_PATCHES = [
+    ("all", "FixCount(&(Before->a), Spell)", "FixCount(Before, Spell)"),
+    ("all", "FixCount(&((struct PA_u8_21 *)&(*FPB(TCharacter *, SelectedCharacter)).Spells)->a, Spell)",
+     "FixCount((struct PA_u8_21 *)&(*FPB(TCharacter *, SelectedCharacter)).Spells, Spell)"),
+    ("all", "FixPickSpell(&(Before->a), ", "FixPickSpell(Before, "),
+    ("all", "FixFillSlots(&Before[Index - 1]);", "FixFillSlots((struct PA_u8_21 *)&Before[Index - 1]);"),
+    ("all", "FixFillSlots(&((struct PA_u8_21 *)&(*FPB(TCharacter *, Who)).Spells)->a);", "FixFillSlots((struct PA_u8_21 *)&(*FPB(TCharacter *, Who)).Spells);"),
+]
+if os.environ.get("POOL_CAMP_FIX", "0") != "0":
+    PATCHES.setdefault("ovl15", []).extend(CAMP_FIX_PATCHES)
+
+
 # POOL_STRESS=n (a test build, never the game): every group an ECL script adds to an encounter is n times as large, up to MaxEncounterMembers (63).
 # docs/HEAP-STUDY.md: the proof that the banked heap has no ceiling a big encounter can hit; scripts/stress_host.sh builds the same on the host.
 STRESS_OLD = "  Count = OperandValue(2);\n  if ((s16)Count <= 0) {\n    Count = 1;\n  }\n"
