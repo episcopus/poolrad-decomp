@@ -4,6 +4,8 @@
 no-code-wheel.patch   # no code wheel question (ovl02 CheckCodeWheel); the random draw of its first question is kept
 tandy-sound.patch     # res03 Tandy sound: the noise fix and the designed sounds of the listening pass (sound/port.py writes it)
 tandy-strike.patch    # ovl13: the designed missile strike sounds before the driver goes idle (sound/port.py writes it)
+fix-command.patch     # ovl15/ovl20: the camp's Fix command (F), cure, memorize and rest until the party is healed and every spell memorized
+fix-menu.patch        # the Camp menu shows Fix (CampMenuText); without it the F key is not offered and the game is the original's
 # speed patches (patches/speed/): the same game, faster on an 8088; tools/func.py shows the behaviour is the reference's
 speed/unpack-rle.patch    # res05 UnpackRle in assembler: every DAX block the game loads
 speed/tandy-glyph.patch   # res06 DrawGlyph's Tandy branch in assembler: all text

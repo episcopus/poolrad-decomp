@@ -47,6 +47,7 @@ add the name to `patches/series`. A speed patch lives in `patches/speed/` and mu
 | `fixes/quick-combat-hang.patch` (repository root) | A bug of the original that every port fixes (`fixes/README.md`; `tools/build.py` applies `fixes/series` before this series): a quick character whose readied weapon is darts hung the game when an enemy stood next to it and its remembered target was out of reach. Now it throws the darts, and a computer turn ends after 50 `AiTurn` passes. The game changes only where the original would hang | ovl09 |
 | `tandy-sound.patch` | The Tandy sound of the listening pass (`sound/`, README there; `sound/port.py` writes this patch from `sound/designs.py` and `sound/picks.json`). The driver (`RES03.ASM`) writes the noise control only when it changes: the original wrote it every tick and every write restarts the chip's noise register (a 237 Hz buzz in fast noise, near silence in slow noise). And it plays a register script instead of the voices for each tune the pass picked as designed: one frame every second timer tick (118.3 Hz), 2,925 bytes of scripts for 8 sounds. `sound/check.py` proves in the oracle that every tune writes what the page played. | res03 |
 | `tandy-strike.patch` | `SoundAttackArrives` is silenced at once by the `SetSoundDriverIdle(10)` after it (`src/OVL13.PAS:1497`); with the strike designed, a Tandy game waits `WaitHundredths(10)` first so it sounds. The only change of timing | ovl13 |
+| `fix-command.patch`, `fix-menu.patch` | A Fix command in the Camp menu ("Save View Magic Rest Alter Fix Exit"), after the FIX of the later Gold Box games, but repeated until it is done: the party ends fully healed with every spell slot memorized (below). `fix-command` is the code, `fix-menu` the menu entry; without `fix-menu` the F key is not offered and the game is the original's (`make sessions` replays that way) | ovl15, ovl20 |
 | `speed/unpack-rle.patch` | `UnpackRle` (res05), through which every DAX block passes, in assembler: a literal run is one `REP MOVSW`, a repeat run one `REP STOSB` | res05 |
 | `speed/tandy-glyph.patch` | `DrawGlyph`'s Tandy branch (res06), all text: a new `DrawTandyGlyph` shifts each font row out two bits at a time into the four banks, where the Pascal tested every bit with the font pointer reloaded | res06 |
 | `speed/tandy-blit.patch` | the Tandy row loop of `DrawPictureItem` and `DrawPictureItemClipped` (res07): the 3D view's tiles, sprites, icons. `TandyRows` does the trackers, the save-under and the copy (the masked one in an AND pass and an OR pass) each over all rows, with the original's quirks (the masked loop's `ShortInt` count, `SharedLoopIndex`), and falls back to the exact row-by-row order when rows could overlap | res07 |
@@ -63,8 +64,29 @@ add the name to `patches/series`. A speed patch lives in `patches/speed/` and mu
 | `speed/masked-rows.patch` | `TandyRows` (res07): 24-pixel rows (the combat map's ground and icons) unrolled, and the per-row change trackers in a register loop with the dirty flags set by one `REP STOSB` | res07 |
 | `speed/combatant-index.patch` | `CombatantIndex` (ovl31), the search behind `CombatantX`, `CombatantY` and `CombatantKind`, as a `REPNE SCASW` over the table (the count-0 quirk keeps the loop) | ovl31 |
 
+### The Fix command
+
+F in the Camp menu runs cycles until nothing is left to do:
+
+1. Every member who has Cure Light Wounds memorized casts it on the member missing the most hit points, as long
+   as someone is wounded (the spell's own handler: 1d8, "is fully healed" or "is partially healed"; nothing is
+   cast where the area forbids magic).
+2. Every empty spell slot gets a spell to memorize, as the Memorize command would set it. A slot takes, in this
+   order: a spell the member had memorized in that class and level when the Fix began (so what was cast comes
+   back), Cure Light Wounds for a cleric's level 1 slot, another spell of that class and level the member has
+   memorized, or the first spell of that class and level in the spell book. Spells chosen with Memorize before
+   the Fix count as memorized, so a player who wants other spells memorizes them first and then fixes.
+3. The party rests, without the rest menu, for the time the study needs; when nothing is studied but someone is
+   still wounded, it rests until the rest's next heal of the whole party (one hit point a day).
+
+The cycles stop when no member is wounded and nothing is being memorized or scribed: "The party is healed and
+every spell is memorized." A member the game cannot heal is not counted as wounded: dead, stoned or gone, or
+with the mummy disease, which no cure and no rest heals. The rest is the game's own, with its interruptions: a
+wandering monster ends the Fix and the camp, as it ends a Rest, and pressing a key asks "Stop Resting?" (Yes ends
+the Fix and leaves what is still being memorized pending; a Rest finishes it).
+
 The speed patches change resident code, so every segment after res05 moves (the build lists every unit as different:
-their far calls point elsewhere). DGROUP's layout does not change: no patch adds a global or a typed constant (the sound patch's variables and scripts live in res03's code segment, beside the driver's own).
+their far calls point elsewhere). DGROUP's layout does not change: no patch adds a global or a typed constant, or an overlay stub entry (an overlay unit's stub has one per routine called from another unit, so the Fix command adds no interface routine and calls nothing across units that was not called across before; a stub that grows moves DGROUP, and `make sessions` then differs from boot on) (the sound patch's variables and scripts live in res03's code segment, beside the driver's own).
 
 The original has its own way past the wheel, `START STING`, but it also skips the title screens and arms
 developer keys (Ctrl-D debug mode, Ctrl-C quits: whitepaper, `ReadGameKey`). The patch changes only the wheel.

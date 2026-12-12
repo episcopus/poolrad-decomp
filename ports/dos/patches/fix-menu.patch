@@ -1,0 +1,14 @@
+--- a/POOLVARS.PAS
++++ b/POOLVARS.PAS
+@@ -921,8 +921,9 @@
+   { prompt string HandleWildernessKeys passes to ReadPromptChoice; filled elsewhere }
+   WildernessPromptNoArea: string[40] = 'Cast View Encamp Search Look';
+   { Globals of the camp unit ovl15 (whitepaper 5.22). }
+-  { 'Save View Magic Rest Alter Exit': the Camp menu MakeCamp shows (ovl15:1F06) }
+-  CampMenuText: string[40] = 'Save View Magic Rest Alter Exit';
++  { 'Save View Magic Rest Alter Exit': the Camp menu MakeCamp shows (ovl15:1F06); the DOS port adds Fix
++    (patches fix-command and fix-menu, FixParty) }
++  CampMenuText: string[40] = 'Save View Magic Rest Alter Fix Exit';
+   { 'Cast Memorize Scribe Display Rest Exit': the camp Magic menu (ovl15:1429) }
+   CampMagicMenuText: string[40] = 'Cast Memorize Scribe Display Rest Exit';
+   { DS:055A..0583: storage of AlterMenuText }

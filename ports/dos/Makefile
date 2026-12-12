@@ -48,9 +48,12 @@ prof: game ref
 # tandy-strike adds a wait, which changes the clock readings): the reference it replays leaves them out, and
 # sound-check proves the driver instead
 SOUND_PATCHES := tandy-sound.patch tandy-strike.patch
+# and without the Fix entry of the Camp menu (its text is on screen in every camp the sessions open): the Fix code
+# stays in, unreachable, so the replay proves it changes nothing else (the rest it shares with the Rest command)
+MENU_PATCHES := fix-menu.patch
 
 sessions:
-	$(PY) tools/build.py --ref $(foreach p,$(SOUND_PATCHES),--without $(p))
+	$(PY) tools/build.py --ref $(foreach p,$(SOUND_PATCHES) $(MENU_PATCHES),--without $(p))
 	$(PY) tools/sessions.py $(if $(SESSION),--session $(SESSION)) $(if $(SOUND),--sound $(SOUND))
 
 sound-patches:

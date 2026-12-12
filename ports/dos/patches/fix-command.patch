@@ -1,0 +1,421 @@
+--- a/OVL15.PAS
++++ b/OVL15.PAS
+@@ -7,7 +7,9 @@
+   MoveMemberDown), drops a member (DropPartyMember), sets the game speed (CampSpeedMenu) and switches
+   the monster pictures and portraits. A spell being memorized is a Spells slot with bit 7 set, a
+   scroll spell being scribed an item spell byte with bit 7 set; both are cancelled when the camp
+-  opens and closes (CancelPartyStudy) and become real only through the rest (RunRestPeriod). }
++  opens and closes (CancelPartyStudy) and become real only through the rest (RunRestPeriod). The DOS
++  port adds the Fix command (FixParty, patch fix-command): cure, memorize and rest until the party is
++  healed and every spell slot memorized. }
+ {$A-,O+,F+,S-,R-,G-,I-,L-}
+ interface
+ uses POOLVARS;
+@@ -33,7 +35,7 @@
+ procedure AlterMenu;
+ procedure CastSpells;
+ implementation
+-uses RES04, RES06, RES09, RES12, OVL16, OVL17, OVL19, OVL20, OVL22, OVL25;
++uses RES04, RES06, RES09, RES12, OVL16, OVL17, OVL19, OVL20, OVL22, OVL24, OVL25;
+ 
+ const
+   { Actions of MayUseMagic. }
+@@ -96,6 +98,15 @@
+   AffectInvisible = $47;
+   AffectCamouflaged = $48;
+   AffectDisplaced = $59;
++  { The Fix command (FixParty, DOS port patch fix-command). }
++  CureLightWounds = 3;           { the cleric's level 1 healing spell, the only healing spell a character memorizes }
++  ClericLevelOne = 1;
++  FixMembers = 8;                { the members whose spells FixParty remembers (a party has up to 8) }
++  MinutesPerDay = 1440;
++  RestStepMinutes = 5;           { one step of the rest (RunRestPeriod) }
++  RestHealSteps = $120;          { the rest steps between two heals of the whole party (CheckRestHealing, ovl20) }
++  RestInterrupted = 1;           { RunRestPeriod's results: the random interruption, the player's stop }
++  RestStopped = 2;
+ 
+ 
+ { ovl15:0000. Returns the minutes of rest Who's study needs and stores its hours in RestHours: 15
+@@ -327,7 +338,8 @@
+   RestTime[3] := MaxMinutes div 60;
+   RestTime[2] := (MaxMinutes - RestTime[3] * 60) div 10;
+   RestTime[1] := MaxMinutes mod 10;
+-  EndCamp := RunRestPeriod;
++  EndCamp := RunRestPeriod(True);
++  if EndCamp = RestStopped then EndCamp := 0;   { the DOS port's third result: the original's 0 }
+   FillChar(RestTime, SizeOf(RestTime), 0);
+   DrawLocationLine;
+ end;
+@@ -850,13 +862,274 @@
+           until Choice in [KeyNone, 'E'];
+       end;
+   end;
++end;
++{ The Fix command of the DOS port (patch fix-command), the later games' FIX repeated until it is done. A cycle:
++  every member who has Cure Light Wounds memorized and may cast casts it on the member missing the most hit
++  points, while one is wounded; every empty spell slot is filled with a spell being memorized, as the Memorize
++  command would; then the party rests, without the rest menu, for the time the study needs (StudyRestMinutes),
++  or, when nothing is studied but someone is still wounded, until the rest's next heal of the whole party (one
++  hit point a day, CheckRestHealing). The cycles go on until no member is wounded and nothing is being memorized
++  or scribed: the party ends healed, every slot memorized. A random interruption of the rest ends the Fix and
++  the camp (EndCamp), as it ends the Rest command; Yes to 'Stop Resting? ' ends the Fix and leaves what is
++  still being memorized pending (a Rest finishes it). FixFillSlots says what fills a slot. }
++
++type
++  TFixSpells = array[0..LastSpellSlot] of Byte;
++  TFixParty = array[1..FixMembers] of TFixSpells;
++
++{ Whether Who is wounded and can be healed: a member HealCharacter accepts (status okay, animated, unconscious
++  or dying), below his maximum hit points, without the mummy disease, which no cure and no rest heals. }
++function FixWounded(Who: PCharacter): Boolean;
++var
++  Affect: Pointer;
++begin
++  FixWounded := False;
++  if Who^.Status in [StatusOkay, StatusAnimated, StatusUnconscious, StatusDying] then
++    if Who^.HpCurrent < Who^.HpMax then
++      FixWounded := not HasAffect(Who, AffectMummyDisease, Affect);
+ end;
++
++{ Whether Who may memorize and cast: MayUseMagic's rule, without its message. }
++function FixMayStudy(Who: PCharacter): Boolean;
++begin
++  FixMayStudy := (Who^.Status <> StatusAnimated) and (Who^.Flag10D <> 0);
++end;
++
++{ The number of slots of Spells that hold Spell, memorized or being memorized. }
++function FixCount(var Spells: TFixSpells; Spell: Byte): Byte;
++var
++  I, Count: Byte;
++begin
++  Count := 0;
++  for I := 0 to LastSpellSlot do
++    if (Spells[I] <> 0) and ((Spells[I] and SpellMask) = Spell) then Inc(Count);
++  FixCount := Count;
++end;
++
++{ Whether Who has Spell memorized (a slot holding it without bit 7: one ForgetSpell would clear). }
++function FixHasMemorized(Who: PCharacter; Spell: Byte): Boolean;
++var
++  I: Byte;
++  Found: Boolean;
++begin
++  Found := False;
++  for I := 0 to LastSpellSlot do
++    if Who^.Spells[I] = Spell then Found := True;
++  FixHasMemorized := Found;
++end;
++
++{ Casts Cure Light Wounds while a member is wounded and a member who may cast has it memorized, where casting
++  is allowed (VarNoCasting): each cast goes to the member missing the most hit points, through the spell's
++  handler CastCureLightWounds (which heals 1d8 and says how far), with what CastChosenSpell does around a cast:
++  the 'casts' message, the end of the caster's invisibility and the forgetting of the spell. }
++procedure FixCastCures;
++var
++  Who, Caster, Target: PCharacter;
++  Missing, Most: Integer;
++  Cast: Boolean;
++begin
++  repeat
++    Cast := False;
++    Target := nil;
++    Most := 0;
++    Who := PCharacter(PartyListHead);
++    while Who <> nil do
++    begin
++      if FixWounded(Who) then
++      begin
++        Missing := Integer(Who^.HpMax) - Integer(Who^.HpCurrent);
++        if Missing > Most then
++        begin
++          Most := Missing;
++          Target := Who;
++        end;
++      end;
++      Who := Who^.Next;
++    end;
++    Caster := nil;
++    if (Target <> nil) and not (GameVars^[VarNoCasting] > 0) then
++    begin
++      Who := PCharacter(PartyListHead);
++      while (Who <> nil) and (Caster = nil) do
++      begin
++        if FixMayStudy(Who) and FixHasMemorized(Who, CureLightWounds) then Caster := Who;
++        Who := Who^.Next;
++      end;
++    end;
++    if Caster <> nil then
++    begin
++      SelectedCharacter := Caster;
++      ShowSpellMessage(Caster, 'casts', CureLightWounds);
++      ClearAttackerAffect(Caster);
++      ForgetSpell(CureLightWounds);
++      SpellTargetCount := 1;
++      FirstSpellTarget := Target;
++      CastingSpell := CureLightWounds;
++      CastCureLightWounds;
++      CastingSpell := 0;
++      Cast := True;
++    end;
++  until not Cast;
++end;
++
++{ The spell FixFillSlots puts in an empty slot of SpellClass and SpellLevel of SelectedCharacter, whose spells
++  were Before when the Fix began, or 0 when there is none: a spell of Before of that class and level that has
++  fewer slots now than then (the spells cast since come back), Cure Light Wounds for a cleric's level 1 slot,
++  the first spell of that class and level the character has now, the first one of the spell book (KnownSpells,
++  the list the Memorize command offers). }
++function FixPickSpell(var Before: TFixSpells; SpellClass, SpellLevel: ShortInt): Byte;
++var
++  I, Spell, Pick: Byte;
++begin
++  Pick := 0;
++  for I := 0 to LastSpellSlot do
++    if Pick = 0 then
++    begin
++      Spell := Before[I] and SpellMask;
++      if (Spell <> 0) and (SpellTable[Spell].SpellClass = SpellClass) and
++         (SpellTable[Spell].Level = SpellLevel) and
++         (FixCount(Before, Spell) > FixCount(TFixSpells(SelectedCharacter^.Spells), Spell)) then
++        Pick := Spell;
++    end;
++  if (Pick = 0) and (SpellClass = ClassCleric) and (SpellLevel = ClericLevelOne) and
++     (SelectedCharacter^.KnownSpells[CureLightWounds] <> 0) then
++    Pick := CureLightWounds;
++  for I := 0 to LastSpellSlot do
++    if Pick = 0 then
++    begin
++      Spell := SelectedCharacter^.Spells[I] and SpellMask;
++      if (Spell <> 0) and (SpellTable[Spell].SpellClass = SpellClass) and
++         (SpellTable[Spell].Level = SpellLevel) then
++        Pick := Spell;
++    end;
++  for I := 1 to $37 do
++    if (Pick = 0) and (SelectedCharacter^.KnownSpells[I] <> 0) and
++       (SpellTable[I].SpellClass = SpellClass) and (SpellTable[I].Level = SpellLevel) then
++      Pick := I;
++  FixPickSpell := Pick;
++end;
++
++{ Fills every empty spell slot of SelectedCharacter, when he may memorize, with a spell being memorized (bit 7,
++  as MemorizeSpells puts it): for each class and level, while SpellSlotsLeft says a slot is free (read signed:
++  a character with more spells than slots has none), the spell FixPickSpell gives goes into the first empty
++  Spells slot, and the slots are sorted (SortMemorizedSpells). }
++procedure FixFillSlots(var Before: TFixSpells);
++var
++  SpellClass, SpellLevel: ShortInt;
++  Slot, Spell: Byte;
++  Filled, Full: Boolean;
++begin
++  Filled := False;
++  if FixMayStudy(SelectedCharacter) then
++  begin
++    for SpellClass := ClassCleric to SpellBookMage do
++      for SpellLevel := 1 to SpellLevels do
++      begin
++        Full := False;
++        while not Full and (ShortInt(SpellSlotsLeft(SpellLevel, SpellClass)) > 0) do
++        begin
++          Slot := 0;
++          while (Slot <= LastSpellSlot) and (SelectedCharacter^.Spells[Slot] <> 0) do Inc(Slot);
++          Spell := FixPickSpell(Before, SpellClass, SpellLevel);
++          if (Slot > LastSpellSlot) or (Spell = 0) then
++            Full := True
++          else
++          begin
++            SelectedCharacter^.Spells[Slot] := Spell + Pending;
++            Filled := True;
++          end;
++        end;
++      end;
++    if Filled then SortMemorizedSpells;
++  end;
++end;
++
++{ DOS port. The camp's Fix command (the F key of the Camp menu): the cycles above until the party is healed
++  and every spell memorized, or the rest is interrupted (EndCamp 1, the camp ends) or stopped by the player.
++  The character selected before stays selected. }
++procedure FixParty(var EndCamp: Byte);
++var
++  Before: TFixParty;
++  Saved, Who: PCharacter;
++  Index: Byte;
++  Minutes, MaxMinutes: Word;
++  Wounded, Done: Boolean;
++  Rest: Byte;
++begin
++  Saved := SelectedCharacter;
++  FillChar(Before, SizeOf(Before), 0);
++  Index := 1;
++  Who := PCharacter(PartyListHead);
++  while (Who <> nil) and (Index <= FixMembers) do
++  begin
++    Move(Who^.Spells, Before[Index], SizeOf(TFixSpells));
++    Inc(Index);
++    Who := Who^.Next;
++  end;
++  Done := False;
++  Rest := 0;
++  repeat
++    FixCastCures;
++    Index := 1;
++    Who := PCharacter(PartyListHead);
++    while Who <> nil do
++    begin
++      SelectedCharacter := Who;
++      if Index <= FixMembers then
++        FixFillSlots(Before[Index])
++      else
++        FixFillSlots(TFixSpells(Who^.Spells));
++      Inc(Index);
++      Who := Who^.Next;
++    end;
++    MaxMinutes := 0;
++    Wounded := False;
++    Who := PCharacter(PartyListHead);
++    while Who <> nil do
++    begin
++      Minutes := StudyRestMinutes(Who);
++      if MaxMinutes < Minutes then MaxMinutes := Minutes;
++      if FixWounded(Who) then Wounded := True;
++      Who := Who^.Next;
++    end;
++    if (MaxMinutes = 0) and not Wounded then
++      Done := True
++    else
++    begin
++      if MaxMinutes = 0 then
++        if RestHealCounter < RestHealSteps then
++          MaxMinutes := (RestHealSteps - RestHealCounter) * RestStepMinutes
++        else
++          MaxMinutes := RestStepMinutes;
++      SelectedCharacter := Saved;
++      DrawPartyRoster(SelectedCharacter);
++      { days, hours, tens of minutes and minutes, as NormalizeRestTime would leave them (called from here it
++        would add an overlay entry to ovl20 and move DGROUP: the README of ports/dos) }
++      RestTime[4] := MaxMinutes div MinutesPerDay;
++      RestTime[3] := (MaxMinutes mod MinutesPerDay) div 60;
++      RestTime[2] := (MaxMinutes mod 60) div 10;
++      RestTime[1] := MaxMinutes mod 10;
++      Rest := RunRestPeriod(False);
++      FillChar(RestTime, SizeOf(RestTime), 0);
++      if Rest = RestInterrupted then EndCamp := 1;
++    end;
++  until Done or (Rest <> 0);
++  SelectedCharacter := Saved;
++  DrawPartyRoster(SelectedCharacter);
++  DrawLocationLine;
++  if Done then
++  begin
++    ClearWindow(1, $11, $26, $16);
++    DrawTextAt(1, $12, TextColor, 'The party is healed and');
++    DrawTextAt(1, $13, TextColor, 'every spell is memorized.');
++  end;
++end;
+ { ovl15:1E6F. Entry 1, called by ovl03: the party makes camp. Sets the view mode to ViewModeCamp
+   (restored on leaving), clears RestHealCounter and RestTime, shows 'The party makes camp...', cancels any
+   unfinished study (CancelPartyStudy, again on leaving) and runs the Camp menu 'Save View Magic
+   Rest Alter Exit' (CampMenuText) until Exit or EndCamp: S saves (SaveGame) and offers 'Quit TO
+   DOS ', V ViewSelectedCharacter (the view), M CampMagicMenu, R RestParty, A AlterMenu. EndCamp is set by a rest
+-  that ends the camp (RunRestPeriod). }
++  that ends the camp (RunRestPeriod). The DOS port adds F, FixParty (patch fix-command). }
+ procedure MakeCamp(var EndCamp: Byte);
+ var
+   SavedMode: Byte;
+@@ -892,6 +1165,7 @@
+         'M': CampMagicMenu(EndCamp);
+         'R': RestParty(EndCamp);
+         'A': AlterMenu;
++        'F': FixParty(EndCamp);
+       end;
+   end;
+   CancelPartyStudy;
+@@ -902,5 +1176,6 @@
+   ClearPromptLine;
+ end;
+ 
++
+ begin
+ end.
+--- a/OVL20.PAS
++++ b/OVL20.PAS
+@@ -20,7 +20,7 @@
+ function ProcessPendingScribedSpell(Who: PCharacter; var Handled: Byte): Byte;
+ procedure AdvanceRestStudies;
+ procedure AdvanceRestHour(var State: Byte);
+-function RunRestPeriod: Byte;
++function RunRestPeriod(AskTime: Boolean): Byte;
+ implementation
+ uses Crt, RES04, RES12, OVL22, OVL24, OVL25;
+ const
+@@ -47,6 +47,12 @@
+   RestTitleColor = 13;
+   RestWordColor = 10;
+   RestHotColor = 15;
++  { RunRestPeriod's results: RestDone (the time ran out or the menu was left), RestInterrupted (the random
++    interruption, which ends the camp) and, added by the DOS port for its Fix command, RestStopped: the player
++    answered Yes to 'Stop Resting? ', which the original reported as RestDone. }
++  RestDone = 0;
++  RestInterrupted = 1;
++  RestStopped = 2;
+   { The RestTime digits, the mixed-radix clock ovl20:02F2 carries (whitepaper 5.22.1). These are digit
+     names, not menu fields: the menu's Selected is one of them. }
+   MinutesDigit = 1;             { RestTime[1]: the minutes, the bottom digit; RestMinuteStep edits it }
+@@ -582,8 +588,13 @@
+   trigger a random interruption: while GameVars2 word VarRestInterruptSteps is nonzero it counts the rest
+   steps in RestInterruptCounter; at that threshold the counter resets and a 1d100 RollDice no greater than
+   GameVars2 word VarRestInterruptChance interrupts. It draws the rest line and messages, asks whether to stop
+-  when a key is pending, and clears its window on exit. Result 1 means interrupted. }
+-function RunRestPeriod: Byte;
++  when a key is pending, and clears its window on exit. Result 1 means interrupted.
++  DOS port (patch fix-command): AskTime False skips the rest menu (RestTimeMenu) and rests for the time
++  already in RestTime, for the camp's Fix command, and a rest the player stops returns RestStopped (2);
++  RestParty (the Rest command) passes True and reads RestStopped as 0, as the original returned. The routine
++  keeps its name and its single overlay entry: a new interface routine would add a stub entry, move DGROUP
++  and part every pointer from the original's (make sessions). }
++function RunRestPeriod(AskTime: Boolean): Byte;
+ var
+   Who: PCharacter;
+   FrameGap: array[0..4] of Byte; { QUIRK ovl20:0C9A: frame bytes [bp-$A..bp-$6] are never accessed }
+@@ -593,7 +604,7 @@
+   EndRest: Byte;
+   Unused: Byte;                  { QUIRK ovl20:0CA4: initialized but never read }
+ begin
+-  RunRestPeriod := 0;
++  RunRestPeriod := RestDone;
+   Unused := 0;
+   PartyIndex := FirstPartyIndex;
+   Who := PCharacter(PartyListHead);
+@@ -609,7 +620,10 @@
+   ClearRect(RestWindowLeft, RestWindowTop, RestWindowRight, RestWindowBottom);
+   ShowRestTime(0);
+   RestWindowActive := 1;
+-  EndRest := Ord(RestTimeMenu = 0);
++  if AskTime then
++    EndRest := Ord(RestTimeMenu = 0)
++  else
++    EndRest := 0;
+   while (EndRest = 0) and
+         ((RestTime[DaysDigit] > 0) or (RestTime[HoursDigit] > 0) or
+          (RestTime[TensOfMinutesDigit] > 0) or (RestTime[MinutesDigit] > 0)) do
+@@ -618,7 +632,10 @@
+     begin
+       ShowRestTime(0);
+       if AskYesNo('Stop Resting? ', RestTitleColor, RestWordColor, RestHotColor) = 'Y' then
+-        EndRest := 1
++      begin
++        EndRest := 1;
++        RunRestPeriod := RestStopped;
++      end
+       else
+         ClearPromptLine;
+     end;
+@@ -648,7 +665,7 @@
+             DrawTextAt(RestMessageColumn, RestMessageRow, RestMessageColor,
+                        'The Party is rudely interrupted!');
+             EndRest := 1;
+-            RunRestPeriod := 1;
++            RunRestPeriod := RestInterrupted;
+             DelayByGameSpeed;
+           end;
+         end;
