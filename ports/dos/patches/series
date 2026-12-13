@@ -4,7 +4,7 @@
 no-code-wheel.patch   # no code wheel question (ovl02 CheckCodeWheel); the random draw of its first question is kept
 tandy-sound.patch     # res03 Tandy sound: the noise fix and the designed sounds of the listening pass (sound/port.py writes it)
 tandy-strike.patch    # ovl13: the designed missile strike sounds before the driver goes idle (sound/port.py writes it)
-fix-command.patch     # ovl15/ovl20: the camp's Fix command (F), cure, memorize and rest until the party is healed and every spell memorized
+fix-command.patch     # ovl15/ovl20: the camp's Fix command (F), cure, memorize and rest until the party is healed and its spells memorized
 fix-menu.patch        # the Camp menu shows Fix (CampMenuText, without the title Camp: to fit 40 columns); without it the F key is not offered
 credits.patch         # ovl01 ShowCredits: the port and its version (VERSION) where the PC's version line was, as on the CoCo 3
 # speed patches (patches/speed/): the same game, faster on an 8088; tools/func.py shows the behaviour is the reference's

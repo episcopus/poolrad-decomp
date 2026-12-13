@@ -55,7 +55,7 @@ in the stage, and `make dist` does the same in `INSTALL.TXT`. Raise the number w
 | `fixes/quick-combat-hang.patch` (repository root) | A bug of the original that every port fixes (`fixes/README.md`; `tools/build.py` applies `fixes/series` before this series): a quick character whose readied weapon is darts hung the game when an enemy stood next to it and its remembered target was out of reach. Now it throws the darts, and a computer turn ends after 50 `AiTurn` passes. The game changes only where the original would hang | ovl09 |
 | `tandy-sound.patch` | The Tandy sound of the listening pass (`sound/`, README there; `sound/port.py` writes this patch from `sound/designs.py` and `sound/picks.json`). The driver (`RES03.ASM`) writes the noise control only when it changes: the original wrote it every tick and every write restarts the chip's noise register (a 237 Hz buzz in fast noise, near silence in slow noise). And it plays a register script instead of the voices for each tune the pass picked as designed: one frame every second timer tick (118.3 Hz), 2,925 bytes of scripts for 8 sounds. `sound/check.py` proves in the oracle that every tune writes what the page played. | res03 |
 | `tandy-strike.patch` | `SoundAttackArrives` is silenced at once by the `SetSoundDriverIdle(10)` after it (`src/OVL13.PAS:1497`); with the strike designed, a Tandy game waits `WaitHundredths(10)` first so it sounds. The only change of timing | ovl13 |
-| `fix-command.patch`, `fix-menu.patch` | A Fix command in the Camp menu ("Save View Magic Rest Alter Fix Exit"), after the FIX of the later Gold Box games, but repeated until it is done: the party ends fully healed with every spell slot memorized (below). `fix-command` is the code, `fix-menu` the menu entry; without `fix-menu` the F key is not offered and the game is the original's (`make sessions` replays that way) | ovl15, ovl20 |
+| `fix-command.patch`, `fix-menu.patch` | A Fix command in the Camp menu ("Save View Magic Rest Alter Fix Exit"), after the FIX of the later Gold Box games, but repeated until it is done: the party ends fully healed with its spells memorized (below). `fix-command` is the code, `fix-menu` the menu entry; without `fix-menu` the F key is not offered and the game is the original's (`make sessions` replays that way) | ovl15, ovl20 |
 | `credits.patch` | The credits screen (`ShowCredits`, ovl01) names the port and its version where the PC's version line was, as the CoCo 3 port does: `REMASTERED BY: EPISCOPUS - V` and `VERSION`, then `FROM PC V1.3`; the programming block moves one row down into the empty row before graphic arts. `make sessions` leaves it out (every title sequence shows it) | ovl01 |
 | `speed/unpack-rle.patch` | `UnpackRle` (res05), through which every DAX block passes, in assembler: a literal run is one `REP MOVSW`, a repeat run one `REP STOSB` | res05 |
 | `speed/tandy-glyph.patch` | `DrawGlyph`'s Tandy branch (res06), all text: a new `DrawTandyGlyph` shifts each font row out two bits at a time into the four banks, where the Pascal tested every bit with the font pointer reloaded | res06 |
@@ -81,16 +81,16 @@ F in the Camp menu runs cycles until nothing is left to do (the menu line `Save 
 1. Every member who has Cure Light Wounds memorized casts it on the member missing the most hit points, as long
    as someone is wounded (the spell's own handler: 1d8, "is fully healed" or "is partially healed"; nothing is
    cast where the area forbids magic).
-2. Every empty spell slot gets a spell to memorize, as the Memorize command would set it. A slot takes, in this
-   order: a spell the member had memorized in that class and level when the Fix began (so what was cast comes
-   back), Cure Light Wounds for a cleric's level 1 slot, another spell of that class and level the member has
-   memorized, or the first spell of that class and level in the spell book. Spells chosen with Memorize before
-   the Fix count as memorized, so a player who wants other spells memorizes them first and then fixes.
+2. Empty spell slots get a spell to memorize, as the Memorize command would set it, only where the Fix knows
+   which spell: the Cure Light Wounds the Fix cast in step 1 go back in their slots, and a cleric's empty level 1
+   slots get Cure Light Wounds. Every other empty slot stays empty: the game keeps no trace of a spell once it is
+   cast (the slot is cleared), so the Fix does not guess. Spells chosen with Memorize before the Fix are studied
+   during its rests, so a player memorizes what he wants in the other slots first and then fixes.
 3. The party rests, without the rest menu, for the time the study needs; when nothing is studied but someone is
    still wounded, it rests until the rest's next heal of the whole party (one hit point a day).
 
 The cycles stop when no member is wounded and nothing is being memorized or scribed: "The party is healed and
-every spell is memorized." A member the game cannot heal is not counted as wounded: dead, stoned or gone, or
+its spells are memorized." A member the game cannot heal is not counted as wounded: dead, stoned or gone, or
 with the mummy disease, which no cure and no rest heals. The rest is the game's own, with its interruptions: a
 wandering monster ends the Fix and the camp, as it ends a Rest, and pressing a key asks "Stop Resting?" (Yes ends
 the Fix and leaves what is still being memorized pending; a Rest finishes it).

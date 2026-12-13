@@ -7,8 +7,9 @@ first goes up when an update makes you start over or change hardware, the second
 ## Unreleased
 
 ### Added
-- Fix in the Camp menu (F): the party casts Cure Light Wounds on whoever needs it, memorizes a spell in every empty slot and rests, over and over,
-  until everyone is healed and every spell is memorized. The spells cast during the Fix come back in the same slots. The rest is the game's own: a
+- Fix in the Camp menu (F): the party casts Cure Light Wounds on whoever needs it, memorizes Cure Light Wounds again and rests, over and over,
+  until everyone is healed. The cures cast during the Fix come back in the same slots, and a cleric's empty level 1 slots get Cure Light Wounds;
+  other empty slots stay empty (choose them with Memorize first, the Fix's rests study them). The rest is the game's own: a
   wandering monster ends the Fix and the camp, and a key press asks "Stop Resting?". The Camp menu line no longer shows the `Camp:` title, so it fits
   the screen with the new entry.
 
