@@ -50,8 +50,9 @@ prof: game ref
 SOUND_PATCHES := tandy-sound.patch tandy-strike.patch
 # and without the Fix entry of the Camp menu (its text is on screen in every camp the sessions open): the Fix code
 # stays in, unreachable, so the replay proves it changes nothing else (the rest it shares with the Rest command);
-# and without the credits line (the title sequence of every session shows it)
-MENU_PATCHES := fix-menu.patch credits.patch
+# and without the credits line (the title sequence of every session shows it); and without the effects display
+# (effects-display: the combat card and the character sheet change), whose code (effects-code) stays in, unreachable
+MENU_PATCHES := fix-menu.patch credits.patch effects-display.patch
 
 sessions:
 	$(PY) tools/build.py --ref $(foreach p,$(SOUND_PATCHES) $(MENU_PATCHES),--without $(p))

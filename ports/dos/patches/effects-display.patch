@@ -1,0 +1,251 @@
+--- a/RES12.PAS
++++ b/RES12.PAS
+@@ -87,6 +87,12 @@
+ implementation
+ 
+ const
++  { DOS port patch effects-display (ports/dos/docs/EFFECTS-DISPLAY.md): the armour value Shield holds a character at,
++    at least AC 3 (RaiseResistanceAndSave, ovl12:064E, MinimumResistance), shown in the colour of a good effect; and
++    the last row of the combat card, the row above the combat messages. }
++  AffectShield = $11;
++  ShieldArmourValue = $39;
++  CardBottomRow = CombatMessageRow - 1;
+   { Bits of ItemTable[item kind].Flags (DS:5582; 129 sixteen-byte rows indexed by item kind, POOLVARS):
+     which attack bonuses the item kind gets. The readied weapon's item kind picks the row. }
+   WeaponFlagSlot11Plus = 1;     { add the plus of slot item 11 (+$F8) }
+@@ -471,6 +477,24 @@
+     end;
+   if ShowText then
+     DrawTextAt(Col, Row, LightGreen, Item^.Text);
++end;
++
++{ DOS port patch effects-display: the armour value DrawArmourClass shows for Who and its colour: ArmourClassValue in
++  LightGreen, or with Shield ShieldArmourValue (AC 3) in LightMagenta when the character's own value is not better. }
++function ShownArmourValue(Who: PCharacter; var Color: Byte): Byte;
++var
++  Value: Byte;
++  Affect: Pointer;
++begin
++  Value := Who^.ArmourClassValue;
++  Color := LightGreen;
++  if HasAffect(Who, AffectShield, Affect) then
++    if Value <= ShieldArmourValue then
++    begin
++      Value := ShieldArmourValue;
++      Color := LightMagenta;
++    end;
++  ShownArmourValue := Value;
+ end;
+ 
+ { 00BA:0767. Draws the roster panel the view screens show (whitepaper 5.24): a "Name / AC  HP"
+@@ -488,6 +512,7 @@
+   Left: Byte;
+   Row: Byte;
+   ValueShift: Byte;
++  ShownColor: Byte;   { effects-display: ShownArmourValue's colour, not used here }
+ begin
+   if ViewMode = ViewModePlain then
+     Left := 1
+@@ -505,7 +530,7 @@
+       DrawTextAt(Left, Row, White, Member^.Name)
+     else
+       DrawCharacterName(Member, Left, Row, False);
+-    case Member^.ArmourClassValue of
++    case ShownArmourValue(Member, ShownColor) of   { effects-display: the value shown, Shield's included }
+       0..$32: ValueShift := 1;
+       $33..$3C: ValueShift := 2;
+       $3D..$45: ValueShift := 1;
+@@ -533,12 +558,14 @@
+ procedure DrawArmourClass(Who: PCharacter; Col, Row: Byte);
+ var
+   ValueText: string;
+-  Unused: Byte;   { the original frame carries one byte here that the code never reads }
++  Value: Byte;
++  Color: Byte;
+ begin
+-  ValueText := ByteToText(Abs(Who^.ArmourClassValue - ArmourClassBase));
+-  if Who^.ArmourClassValue > ArmourClassBase then
++  Value := ShownArmourValue(Who, Color);
++  ValueText := ByteToText(Abs(Value - ArmourClassBase));
++  if Value > ArmourClassBase then
+     ValueText := '-' + ValueText;
+-  DrawTextAt(Col, Row, LightGreen, ValueText);
++  DrawTextAt(Col, Row, Color, ValueText);
+ end;
+ 
+ { 00BA:0973. Draws Who's current hit points (HpCurrent, +$11B) as text at (Col, Row). The colour is
+@@ -573,34 +600,45 @@
+   Side effects: video memory, the keyboard through ShowPagedText's paging. }
+ procedure DrawCharacterPanel(Who: PCharacter);
+ var
+-  Color: Byte;
+   Row: Byte;
+ begin
++  { DOS port patch effects-display: the card closes up the blank rows of the original (2, 4, 6, and the one before the
++    status) so that Who's effects fit in the rows above the combat messages: the name on row 1, Hitpoints on row 2, AC
++    on row 3, the readied weapon from row 4 (up to 3 rows, as before), the status of a character out of the fight on
++    the next row, then the effects (DrawEffects) down to CardBottomRow. The original's "(Helpless)" line is left out:
++    the effects list the reason first (Held, Asleep, Charmed, Helpless). }
+   ClearWindow($17, 1, $26, $15);
+   Row := 1;
+   ShowCharacterMessage(Who, ' ', Row, False);
+-  Inc(Row);
+   DrawTextAt($17, Row + 1, LightGreen, 'Hitpoints');
+   DrawHitPoints(Who, $21, Row + 1, False);
+-  Inc(Row, 2);
++  Inc(Row);
+   DrawTextAt($17, Row + 1, LightGreen, 'AC');
+   DrawArmourClass(Who, $1A, Row + 1);
+   GlyphRow := Row + 1;
+   if Who^.SlotItems[0] <> nil then
+   begin
+     Inc(Row, 2);
+-    Color := $17;   { QUIRK 00BA:0AAE: the original stores Color here and never reads it }
+     FormatItemLine(LongInt(Who), Who^.SlotItems[0], 0, 0, False, False);
+-    { QUIRK 00BA:0AE2: the bottom row is the three additions Row + 1 + 1 + 1 (three inc ax); the
+-      folded Row + 3 compiles to add ax, 3 and does not match the original }
+-    ShowPagedText($17, Row + 1, $26, Row + 1 + 1 + 1, LightGreen, ClearTextBeforeMessage, Who^.SlotItems[0]^.Text);
++    ShowPagedText($17, Row, $26, Row + 2, LightGreen, ClearTextBeforeMessage, Who^.SlotItems[0]^.Text);
+   end;
+   Row := GlyphRow + 1;
+-  if Who^.Flag10D = 0 then
+-    DrawTextAt($17, Row + 1, White, StatusNames[ShortInt(Who^.Status)])
++  { a weapon text that ends at the right edge (FormatItemLine ends it with a space) leaves the cursor at the start of the
++    next row, which is still empty }
++  if (Who^.SlotItems[0] <> nil) and (GlyphCol = $17) then
++    Row := GlyphRow;
++  if Who^.Flag10D = 0 then
++  begin
++    DrawTextAt($17, Row, White, StatusNames[ShortInt(Who^.Status)]);
++    Inc(Row);
++  end;
++  DrawEffects(Who, $17, Row, $26, CardBottomRow);
++  { the text cursor where the original card leaves it (its weapon text started 3 rows lower, its AC 2 rows lower), for
++    the messages that go on from it: the patch changes the screen and nothing else }
++  if Who^.SlotItems[0] <> nil then
++    Inc(GlyphRow, 3)
+   else
+-    if IsHelpless(Who) then
+-      DrawTextAt($17, Row + 1, White, '(Helpless)');
++    Inc(GlyphRow, 2);
+ end;
+ { 00BA:0B73. Returns whether Who is helpless: True when any of the four affects in
+   HelplessAffects (DS:286B, entries 1..4) is on Who's affect list (HasAffect). DrawCharacterPanel
+--- a/OVL19.PAS
++++ b/OVL19.PAS
+@@ -25,7 +25,8 @@
+ function ChooseSpellFromList(SpellListKind, DisplayMode: Byte; var Choice: Word;
+   var Listed: Byte): Byte;
+ implementation
+-uses RES06, RES09, RES12, OVL21, OVL22, OVL24, OVL25, OVL28, OVL31;
++uses RES06, RES09, RES12, OVL21, OVL22, OVL24, OVL25, OVL28, OVL31,
++  OVL30;   { DOS port patch effects-display }
+ 
+ const
+   { B84 bit 7 marks a member the computer runs (PrepareCombatants, ovl10:0675; OVL05 and OVL21 name
+@@ -95,6 +96,12 @@
+   TextColor = 15;
+   ValueColor = 10;
+   HeadBodyTileSet = 3;
++  { DOS port patch effects-display (ports/dos/docs/EFFECTS-DISPLAY.md): the effects column on the right of the sheet,
++    columns 27 to 38 from row 3 to row 14; under the portrait (columns 28 to 38, rows 1 to 11) when it is shown. }
++  EffectsLeft = 27;
++  EffectsTop = 3;
++  EffectsTopUnderPortrait = 12;
++  EffectsBottom = 14;
+ var
+   { SpareFirst and SpareSecond fill the two bytes the frame reserves (ovl19:004A, [bp-1] and [bp-4]);
+     the code never reads them }
+@@ -172,6 +179,10 @@
+   if ShowPortraits <> 0 then
+     if TileSet = HeadBodyTileSet then
+       ShowHeadBodyWindow;
++  if (ShowPortraits <> 0) and (TileSet = HeadBodyTileSet) then
++    DrawEffects(SheetCharacter, EffectsLeft, EffectsTopUnderPortrait, SheetRight, EffectsBottom)
++  else
++    DrawEffects(SheetCharacter, EffectsLeft, EffectsTop, SheetRight, EffectsBottom);
+ end;
+ { ovl19:050D. Clears the money window (columns 12 to 26, rows 7 to 14) and lists the kinds of money
+   SelectedCharacter holds, from Jewelry (6) down to Copper (0): each kind with a nonzero Money entry gets
+@@ -225,6 +236,10 @@
+     and halves it for Slow, as the handlers do. }
+   DoublingAffect = $27;
+   HalvingAffect = $2A;
++  { DOS port patch effects-display: the stats EffectStatColor (ovl24) colours when an effect changes them. }
++  StatThac0 = 6;
++  StatDamage = 7;
++  StatMovement = 8;
+ var
+   Character: PCharacter;
+   Row: Byte;
+@@ -242,7 +257,10 @@
+   DrawHitPoints(Character, ArmorValueColumn, Row + 1, False);
+   Col := 8;
+   DrawTextAt(Col + 1, Row, LabelColor, 'THAC0   ');
+-  DrawTextAt(Col + 7, Row, ValueColor, ByteToText(ThacBase - Character^.HitAdjust));
++  { effects-display: the THAC0 the rolls use, less what Bless, Curse, Prayer, Blindness and Bestow Curse add to every
++    attack roll (EffectAttackBonus), in an effect's colour when an effect changes it }
++  DrawTextAt(Col + 7, Row, EffectStatColor(Character, StatThac0, ValueColor),
++    ByteToText(ThacBase - Character^.HitAdjust - EffectAttackBonus(Character)));
+   Damage := ByteToText(PDamageDice(Character)^.Count) + 'd' +
+     ByteToText(PDamageDice(Character)^.Sides);
+   if PDamageDice(Character)^.Bonus > 0 then
+@@ -250,7 +268,7 @@
+   if PDamageDice(Character)^.Bonus < 0 then
+     Damage := Damage + '-' + ByteToText(Abs(PDamageDice(Character)^.Bonus));
+   DrawTextAt(Col, Row + 1, LabelColor, 'Damage        ');
+-  DrawTextAt(Col + 7, Row + 1, ValueColor, Damage);
++  DrawTextAt(Col + 7, Row + 1, EffectStatColor(Character, StatDamage, ValueColor), Damage);
+   Col := 22;
+   DrawTextAt(Col, Row, LabelColor, 'Encumbrance      ');
+   DrawTextAt(Col + 12, Row, ValueColor, WordToText(Character^.CarriedWeight));
+@@ -260,7 +278,7 @@
+   if HasAffect(Character, HalvingAffect, Affect) then
+     Move := Move div 2;
+   DrawTextAt(Col + 3, Row + 1, LabelColor, 'Movement   ');
+-  DrawTextAt(Col + 12, Row + 1, ValueColor, ByteToText(Move));
++  DrawTextAt(Col + 12, Row + 1, EffectStatColor(Character, StatMovement, ValueColor), ByteToText(Move));
+ end;
+ { ovl19:0901. Draws ability score Index of SelectedCharacter (0 Strength .. 5 Charisma) on row 7 + Index,
+   in columns 5 to 11 (a score below 10 is one column further right), in bright green, or bright magenta
+@@ -284,7 +302,7 @@
+   if Highlight then
+     Color := HighlightColor
+   else
+-    Color := ScoreColor;
++    Color := EffectStatColor(SelectedCharacter, Index, ScoreColor);   { effects-display: STR and CHA (ovl24) }
+   Col := FirstScoreColumn;
+   ClearWindow(Col, Index + ScoreRow, LastScoreColumn, Index + ScoreRow);
+   if PAbilityBlock(SelectedCharacter)^.Scores[Index] < FirstTwoDigitValue then
+--- a/OVL15.PAS
++++ b/OVL15.PAS
+@@ -35,7 +35,8 @@
+ procedure AlterMenu;
+ procedure CastSpells;
+ implementation
+-uses RES04, RES06, RES09, RES12, OVL16, OVL17, OVL19, OVL20, OVL22, OVL24, OVL25;
++uses RES04, RES06, RES09, RES12, OVL16, OVL17, OVL19, OVL20, OVL22, OVL24, OVL25,
++  OVL30;   { DOS port patch effects-display }
+ 
+ const
+   { Actions of MayUseMagic. }
+@@ -88,6 +89,7 @@
+   ListLineColor = 10;
+   ListHighlightColor = 15;
+   ListWithExit = 1;
++  DisplayTextWidth = 38;         { effects-display: the columns of a Display line, its leading space included }
+   { The affects the Display names without a spell (the literals of ovl15:0FBC); every other named
+     affect is a spell affect looked up in SpellTable (AffectId, byte +$A). }
+   AffectStudyingManual = 4;
+@@ -620,6 +622,11 @@
+       if Known <> 0 then
+       begin
+         Inc(Count);
++        { DOS port patch effects-display: the time left after the name (EffectTimeText, ovl24: rounds, then hours and
++          days), when it fits in the window's 38 columns }
++        if Affect^.Duration > 0 then
++          if Length(Name) + Length(EffectTimeText(Affect^.Duration)) + 2 <= DisplayTextWidth then
++            Name := Name + ' ' + EffectTimeText(Affect^.Duration);
+         AddDisplayLine(PlainLine, ' ' + Name);
+       end;
+       Affect := Affect^.Next;

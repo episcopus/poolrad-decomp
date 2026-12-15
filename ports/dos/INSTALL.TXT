@@ -40,6 +40,15 @@ rebuild; its credits screen says so (REMASTERED BY: EPISCOPUS - V@PORT_VERSION@)
   wandering monster ends the Fix and the camp, and a key press asks to
   stop resting. The Camp menu line no longer shows the title Camp:, so the
   new entry fits.
+- Effects are shown. The combat card and the character sheet (View) list
+  every effect on a character or monster (Bless, Prayer, Shield, Held,
+  Poisoned, Slowed...) with the time left: rounds up to 99 (a round is a
+  game minute), then hours (h) and days (d). An effect that helps is in
+  magenta, one that harms is in red, and a number an effect changes takes
+  its colour: THAC0 under Bless, Curse or Prayer, Strength and damage
+  under Enlarge or Strength, Charisma under Friends, Movement under Haste
+  or Slow, AC under Shield. Prayer and the 10' radius protections show on
+  everyone they reach. The camp's Display shows the time left too.
 - The game is faster. On Tandy video (POOL.CFG video T) the drawing: text,
   the 3D view, sprites, pictures, window clears. On every machine: loading
   and the computer's work in combat (who can see and reach whom, which way to

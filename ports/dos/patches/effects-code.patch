@@ -1,0 +1,460 @@
+--- a/OVL30.PAS
++++ b/OVL30.PAS
+@@ -6,7 +6,8 @@
+   sorted by distance. }
+ {$A-,O+,F+,S-,R-,G-,I-}
+ interface
+-uses POOLVARS, OVL31;
++uses POOLVARS, OVL31,
++  RES06;   { DOS port patch effects-code: String40, DrawTextAt }
+ function SignOf(N: Integer): Integer;
+ procedure SortTable;
+ procedure SetupLine(Line: PLineState);
+@@ -15,8 +16,311 @@
+ function WalkLine(X1, Y1: ShortInt; var Ex, Ey: ShortInt; var StepCount: Word;
+   Map: PMapRows): Boolean;
+ procedure ScanTargets(FromX, FromY: ShortInt; MaxSteps: Word; Dir, Base: Byte; Map: Pointer);
++{ DOS port patch effects-code: the effects a character carries, as the combat card and the character sheet show them
++  (ports/dos/docs/EFFECTS-DISPLAY.md). }
++procedure DrawEffects(Who: PCharacter; Left, Top, Right, Bottom: Byte);
++function EffectTimeText(Duration: Word): String40;
++function EffectAttackBonus(Who: PCharacter): ShortInt;
+ implementation
++
++{ ---- DOS port patch effects-code (ports/dos/docs/EFFECTS-DISPLAY.md): the effects a character carries, as the combat
++  card (DrawCharacterPanel, res12) and the character sheet (ovl19) show them, and what they add to its attack rolls.
++  The code is here, beside ScanTargets, because res12 draws the card and uses this unit (res12's own HasAffect and
++  ByteToText would make the uses circular, so the two small ones below stand in for them). Display only: nothing here
++  changes the game's state; EffectReaches saves and restores the whole sort table ScanTargets fills. ---- }
++
++const
++  GoodEffectColor = 13;         { LightMagenta: an effect that helps its bearer }
++  BadEffectColor = 12;          { LightRed: an effect that harms its bearer }
++  MoreColor = 15;               { the "+n more" line when the effects do not fit }
++  EffectLinesMax = 12;          { the most effect lines a box shows (the sheet's column) }
++  { The effects that would show by their bearer's side only, and act on others near it (RunAffectHook, ovl24:0160):
++    Silence 15' Radius, Protection from Evil and from Good 10' Radius, Prayer. }
++  AffectSilence = $15;
++  AffectProtectionEvilRadius = $2D;
++  AffectProtectionGoodRadius = $2E;
++  AffectPrayerArea = $31;
++  PrayerRange = 6;              { the steps of ScanTargets for Prayer; 1 for the others (RunAffectHook) }
++  AreaRange = 1;
++  PrayerSideBit = $10;          { the caster's side in Prayer's Data (RaiseOrLowerAttackAndSave, ovl12:12B2) }
++  PrayerSideShift = 16;
++  { What the attacker hooks (kind $A, RunAffectHooks) add to the attack roll: Bless +1, Curse -1, Cause Blindness and
++    Bestow Curse -4 (AttackPenalty of ovl12), Prayer +1 for its caster's side and -1 for the other. }
++  AffectBless = $01;
++  AffectCurseSpell = $02;
++  AffectBlindness = $21;
++  EffectAttackPenalty = 4;
++  { Time left: an affect's Duration counts rounds, one game minute each (EndCombatRound advances the clock a minute). }
++  RoundsShown = 99;             { up to this the rounds themselves }
++  RoundsPerHour = 60;
++  RoundsPerDay = 1440;
++
++{ Whether Who carries the affect AffectId, and the first one in Affect (res12's HasAffect). }
++function EffectFindAffect(Who: Pointer; AffectId: Byte; var Affect: Pointer): Boolean;
++var
++  Found: Boolean;
++begin
++  Found := False;
++  Affect := PCharacter(Who)^.Affects;
++  while (Affect <> nil) and not Found do
++  begin
++    if PAffect(Affect)^.Id = AffectId then
++      Found := True
++    else
++      Affect := PAffect(Affect)^.Next;
++  end;
++  EffectFindAffect := Found;
++end;
++
++{ Value in decimal digits (res12's ByteToText, for a word). }
++function EffectNumberText(Value: Word): String40;
++var
++  Text: String40;
++begin
++  Str(Value, Text);
++  EffectNumberText := Text;
++end;
++
++{ The short name of an affect as the card and the sheet show it (at most 8 letters), and its colour: GoodEffectColor or
++  BadEffectColor for its bearer Who. The empty name for an affect the camp's Display does not name either (the innate
++  traits: racial bonuses, immunities, a monster's attack riders), except the four harmful ones the Display skips:
++  Coughing $1E, Weakened $2B, Rotting $39 and Held $3A. Prayer ($31) helps the side its caster was on (Data bit 4) and
++  harms the other. }
++function EffectName(Who: PCharacter; Affect: PAffect; var Color: Byte): String40;
++var
++  Name: String40;
++begin
++  case Affect^.Id of
++    $01: Name := 'Bless';
++    $02: Name := 'Curse';
++    $04: Name := 'Studying';
++    $05: Name := 'Det Mag';
++    $07: Name := 'Training';
++    $08, $2D: Name := 'Pro Evil';
++    $09, $2E: Name := 'Pro Good';
++    $0A: Name := 'Res Cold';
++    $0B, $33: Name := 'Charmed';
++    $0C: Name := 'Enlarged';
++    $0D: Name := 'Reduced';
++    $0E: Name := 'Friends';
++    $10: Name := 'Rd Magic';
++    $11: Name := 'Shield';
++    $13: Name := 'Fnd Trap';
++    $14, $3D: Name := 'Res Fire';
++    $15: Name := 'Silenced';
++    $16: Name := 'Slow Psn';
++    $17: Name := 'Hammer';
++    $18: Name := 'Det Invs';
++    $19, $47: Name := 'Invis';
++    $1B: Name := 'Feather';
++    $1C: Name := 'Images ' + EffectNumberText(Affect^.Data);
++    $1D: Name := 'Enfeebld';
++    $1E: Name := 'Coughing';
++    $1F: Name := 'Helpless';
++    $20: Name := 'Animated';
++    $21: Name := 'Blind';
++    $22, $2C: Name := 'Diseased';
++    $23, $31: Name := 'Prayer';
++    $24: Name := 'Cursed';
++    $25: Name := 'Blinking';
++    $26: Name := 'Strength';
++    $27: Name := 'Hasted';
++    $29: Name := 'Pro Msl';
++    $2A: Name := 'Slowed';
++    $2B: Name := 'Weakened';
++    $32: Name := 'Mummyrot';
++    $34, $3A: Name := 'Held';
++    $35: Name := 'Asleep';
++    $36: Name := 'Repulsed';
++    $37: Name := 'Poisoned';
++    $39: Name := 'Rotting';
++    $3B: Name := 'Regen';
++    $48: Name := 'Hidden';
++    $59: Name := 'Displacd';
++  else
++    Name := '';
++  end;
++  if Affect^.Id in [$02, $0B, $0D, $15, $1D, $1E, $1F, $21, $22, $24, $2A, $2B, $2C, $32..$37, $39, $3A] then
++    Color := BadEffectColor
++  else
++    Color := GoodEffectColor;
++  if Affect^.Id = AffectPrayerArea then
++    if Who^.Side <> (Affect^.Data and PrayerSideBit) div PrayerSideShift then
++      Color := BadEffectColor;
++  EffectName := Name;
++end;
++
++{ The time left of an affect as the card and the sheet show it, at most 3 characters: nothing for a permanent one
++  (Duration 0), the rounds up to 99, then whole hours and whole days, rounded up ('2h', '30d'). }
++function EffectTimeText(Duration: Word): String40;
++var
++  Days: Word;
++begin
++  if Duration = 0 then
++    EffectTimeText := ''
++  else if Duration <= RoundsShown then
++    EffectTimeText := EffectNumberText(Duration)
++  else if Duration < RoundsPerDay then
++    EffectTimeText := EffectNumberText((Duration + RoundsPerHour - 1) div RoundsPerHour) + 'h'
++  else
++  begin
++    Days := Duration div RoundsPerDay;
++    if Duration mod RoundsPerDay > 0 then
++      Inc(Days);
++    EffectTimeText := EffectNumberText(Days) + 'd';
++  end;
++end;
++
++{ Whether the area affect AffectId of another character acts on Who, by the test of RunAffectHook (ovl24:0160): outside
++  combat when any member of the party list has it, in combat when the scan from a bearer (ScanTargets, 6 steps for
++  Prayer, 1 for the others) reaches Who. Affect is then the bearer's affect. The sort table SortEntries is saved and
++  restored whole, its count included. }
++function EffectReaches(Who: PCharacter; AffectId: Byte; var Affect: Pointer): Boolean;
++var
++  Saved: array[0..72] of TSortRec;
++  Other: PCharacter;
++  Found: Boolean;
++  I: Byte;
++  Range: Byte;
++begin
++  Found := False;
++  Other := PCharacter(PartyListHead);
++  Move(SortEntries[0], Saved, SizeOf(Saved));
++  while (Other <> nil) and not Found do
++  begin
++    if EffectFindAffect(Other, AffectId, Affect) then
++    begin
++      if ViewMode = ViewModeCombat then
++      begin
++        if AffectId = AffectPrayerArea then
++          Range := PrayerRange
++        else
++          Range := AreaRange;
++        ScanTargets(CombatantX(Other), CombatantY(Other), Range, $FF, CombatantKind(Other), CombatMap);
++        for I := 1 to SortEntries[0].Val do
++          if SortEntries[I].Head = CombatantIndex(Who) then
++            Found := True;
++      end
++      else
++        Found := True;
++    end;
++    Other := Other^.Next;
++  end;
++  Move(Saved, SortEntries[0], SizeOf(Saved));
++  EffectReaches := Found;
++end;
++
++{ Draws Who's effects in the box Left..Right by Top..Bottom, one a row: the short name (EffectName) at Left and the time
++  left (EffectTimeText) ending at Right, in the effect's colour. The ones that take Who's turns away come first (Held,
++  Asleep, Charmed, Helpless: IsHelpless's list), then the others in the order of Who's affect list, then the area
++  effects of other characters that reach Who (EffectReaches). A name already shown is not shown again (Cause Disease
++  leaves two affects). When there are more than the rows, the last row says how many are left out. The box is not
++  cleared: the callers draw it on a cleared screen or window. }
++procedure DrawEffects(Who: PCharacter; Left, Top, Right, Bottom: Byte);
++var
++  Shown: array[1..EffectLinesMax] of PAffect;
++  Count: Byte;                  { the effects found, past EffectLinesMax too }
++  Rows: Byte;
++  Lines: Byte;
++  I: Byte;
++  Pass: Byte;
++  Color: Byte;
++  Affect: PAffect;
++  Bearer: Pointer;
++  Name: String40;
++  Time: String40;
++
++  { Adds Affect to the list when it has a name and no shown effect has the same one. }
++  procedure AddEffect(Affect: PAffect);
++  var
++    J: Byte;
++    Name: String40;
++    Other: Byte;
++  begin
++    Name := EffectName(Who, Affect, Color);
++    if Name <> '' then
++    begin
++      Other := Count;
++      if Other > EffectLinesMax then
++        Other := EffectLinesMax;
++      for J := 1 to Other do
++        if EffectName(Who, Shown[J], Color) = Name then
++          Exit;
++      Inc(Count);
++      if Count <= EffectLinesMax then
++        Shown[Count] := Affect;
++    end;
++  end;
+ 
++  { Adds the area affect AffectId of another character when Who does not carry it and it reaches Who. }
++  procedure AddAreaEffect(AffectId: Byte);
++  begin
++    if not EffectFindAffect(Who, AffectId, Bearer) then
++      if EffectReaches(Who, AffectId, Bearer) then
++        AddEffect(Bearer);
++  end;
++
++begin
++  if Top > Bottom then
++    Exit;
++  Count := 0;
++  for Pass := 1 to 2 do
++  begin
++    Affect := Who^.Affects;
++    while Affect <> nil do
++    begin
++      if (Affect^.Id in [$1F, $33, $34, $35, $3A, $0B]) = (Pass = 1) then
++        AddEffect(Affect);
++      Affect := Affect^.Next;
++    end;
++  end;
++  AddAreaEffect(AffectPrayerArea);
++  AddAreaEffect(AffectProtectionEvilRadius);
++  AddAreaEffect(AffectProtectionGoodRadius);
++  AddAreaEffect(AffectSilence);
++  Rows := Bottom - Top + 1;
++  if Rows > EffectLinesMax then
++    Rows := EffectLinesMax;
++  if Count > Rows then
++    Lines := Rows - 1
++  else
++    Lines := Count;
++  for I := 1 to Lines do
++  begin
++    Name := EffectName(Who, Shown[I], Color);
++    Time := EffectTimeText(Shown[I]^.Duration);
++    DrawTextAt(Left, Top + I - 1, Color, Name);
++    DrawTextAt(Right - Length(Time) + 1, Top + I - 1, Color, Time);
++  end;
++  if Count > Lines then
++    DrawTextAt(Left, Top + Lines, MoreColor, '+' + EffectNumberText(Count - Lines) + ' more');
++end;
++
++{ What Who's effects add to its attack rolls on every attack, the attacker hooks of RunAffectHooks kind $A that do not
++  depend on the target: Bless, Curse, Cause Blindness, Bestow Curse and Prayer (Who's own or one that reaches it). The
++  sheet takes it off the THAC0. }
++function EffectAttackBonus(Who: PCharacter): ShortInt;
++var
++  Bonus: ShortInt;
++  Affect: Pointer;
++begin
++  Bonus := 0;
++  if EffectFindAffect(Who, AffectBless, Affect) then
++    Inc(Bonus);
++  if EffectFindAffect(Who, AffectCurseSpell, Affect) then
++    Dec(Bonus);
++  if EffectFindAffect(Who, AffectBlindness, Affect) then
++    Dec(Bonus, EffectAttackPenalty);
++  if EffectFindAffect(Who, AffectBestowCurse, Affect) then
++    Dec(Bonus, EffectAttackPenalty);
++  if EffectFindAffect(Who, AffectPrayerArea, Affect) or EffectReaches(Who, AffectPrayerArea, Affect) then
++    if Who^.Side = (PAffect(Affect)^.Data and PrayerSideBit) div PrayerSideShift then
++      Inc(Bonus)
++    else
++      Dec(Bonus);
++  EffectAttackBonus := Bonus;
++end;
++
+ { ovl30:0000. Returns the sign of N: -1 when N is negative, 1 when N is positive and 0 when N is
+   zero. Called by MonsterBreath, SetupLine and WalkCombatLine. }
+ function SignOf(N: Integer): Integer;
+--- a/OVL24.PAS
++++ b/OVL24.PAS
+@@ -33,6 +33,9 @@
+   Saved: Boolean; Msg: String40);
+ function HealCharacter(Who: PCharacter; Amount, Flag: Byte): Boolean;
+ function ReviveCombatant(Who: PCharacter; HitPoints: Byte): Boolean;
++{ DOS port patch effects-code: the colour the character sheet draws a stat in when an effect changes it
++  (ports/dos/docs/EFFECTS-DISPLAY.md). }
++function EffectStatColor(Who: PCharacter; Stat, Color: Byte): Byte;
+ implementation
+ uses RES07, RES12, OVL30, OVL31;
+ 
+@@ -793,8 +796,123 @@
+   end
+   else
+     ReviveCombatant := False;
++end;
++
++{ ---- DOS port patch effects-code (ports/dos/docs/EFFECTS-DISPLAY.md): the colour the character sheet (ovl19) draws a
++  stat in when an effect changes it. The names, the time left and the attack bonus are in ovl30 (DrawEffects,
++  EffectTimeText, EffectAttackBonus). Display only: StrengthEffectBonus puts back the strength it lends Who for a
++  moment. ---- }
++
++const
++  GoodEffectColor = 13;         { LightMagenta: a number an effect made better }
++  BadEffectColor = 12;          { LightRed: a number an effect made worse }
++  AffectFriends = $0E;
++  AffectDrainsStrength = $2B;   { the disease's strength drain (WeakenStrength, ovl12:10DE) }
++  AffectHaste = $27;
++  AffectSlow = $2A;
++  { The stats EffectStatColor knows: the ability rows of the sheet (ShowAbilityScore's Index) and three of its numbers. }
++  StatStrength = 0;
++  StatCharisma = 5;
++  StatThac0 = 6;
++  StatDamage = 7;
++  StatMovement = 8;
++
++{ Who's active strength affect, Enlarge or Strength: the one whose Data keeps the strength Who had before it (no
++  StrengthKept bit, RaiseStrength ovl24:115C); nil when there is none. }
++function ActiveStrengthEffect(Who: PCharacter): PAffect;
++var
++  Affect: PAffect;
++  Found: PAffect;
++begin
++  Found := nil;
++  Affect := Who^.Affects;
++  while Affect <> nil do
++  begin
++    if ((Affect^.Id = AffectEnlarge) or (Affect^.Id = AffectStrength)) and (Affect^.Data < StrengthKept) then
++      Found := Affect;
++    Affect := Affect^.Next;
++  end;
++  ActiveStrengthEffect := Found;
++end;
++
++{ What Who's active strength effect adds to its to-hit and damage bonuses: the strength adjustments (res12) of Who's
++  strength less those of the strength the effect gives back when it ends. Who's strength is lent the old value for the
++  two calls and put back. 0 and 0 without a strength effect. }
++procedure StrengthEffectBonus(Who: PCharacter; var HitBonus, DamageBonus: ShortInt);
++var
++  Affect: PAffect;
++  Strength: Byte;
++  Percent: Byte;
++  OwnStrength: Byte;
++  OwnPercent: Byte;
++begin
++  HitBonus := 0;
++  DamageBonus := 0;
++  Affect := ActiveStrengthEffect(Who);
++  if Affect <> nil then
++  begin
++    OwnStrength := Who^.Strength;
++    OwnPercent := Who^.StrengthPercent;
++    HitBonus := StrengthAttackAdjustment(Who);
++    DamageBonus := StrengthDamageAdjustment(Who);
++    DecodeStrength(Affect, Strength, Percent);
++    Who^.Strength := Strength;
++    Who^.StrengthPercent := Percent;
++    HitBonus := HitBonus - StrengthAttackAdjustment(Who);
++    DamageBonus := DamageBonus - StrengthDamageAdjustment(Who);
++    Who^.Strength := OwnStrength;
++    Who^.StrengthPercent := OwnPercent;
++  end;
+ end;
+ 
++{ The colour to draw one of Who's stats with: Color when no effect changes it, GoodEffectColor when its effects make it
++  better, BadEffectColor when they make it worse. Strength: an active Enlarge or Strength (better), the disease's drain
++  (worse); Charisma: Friends; THAC0: EffectAttackBonus with the to-hit part of a strength effect; Damage: the damage
++  part of a strength effect; Movement: Haste (doubled) and Slow (halved). }
++function EffectStatColor(Who: PCharacter; Stat, Color: Byte): Byte;
++var
++  Change: ShortInt;
++  HitBonus: ShortInt;
++  DamageBonus: ShortInt;
++  Affect: Pointer;
++begin
++  Change := 0;
++  case Stat of
++    StatStrength:
++      begin
++        if ActiveStrengthEffect(Who) <> nil then
++          Inc(Change);
++        if HasAffect(Who, AffectDrainsStrength, Affect) then
++          Dec(Change);
++      end;
++    StatCharisma:
++      if HasAffect(Who, AffectFriends, Affect) then
++        Inc(Change);
++    StatThac0:
++      begin
++        StrengthEffectBonus(Who, HitBonus, DamageBonus);
++        Change := EffectAttackBonus(Who) + HitBonus;
++      end;
++    StatDamage:
++      begin
++        StrengthEffectBonus(Who, HitBonus, DamageBonus);
++        Change := DamageBonus;
++      end;
++    StatMovement:
++      begin
++        if HasAffect(Who, AffectHaste, Affect) then
++          Inc(Change);
++        if HasAffect(Who, AffectSlow, Affect) then
++          Dec(Change);
++      end;
++  end;
++  if Change > 0 then
++    Color := GoodEffectColor
++  else if Change < 0 then
++    Color := BadEffectColor;
++  EffectStatColor := Color;
++end;
++
+ { ovl24:1932. The unit's initialisation part is empty (push bp; mov bp, sp; pop bp; retf). }
+ begin
+ end.

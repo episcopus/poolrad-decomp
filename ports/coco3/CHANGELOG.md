@@ -6,6 +6,10 @@ first goes up when an update makes you start over or change hardware, the second
 
 ## Unreleased
 
+### Added
+- Effects on the combat card and the character sheet: every effect on a character or monster (Bless, Prayer, Shield, Held, Poisoned...) is listed
+  with its time left (rounds up to 99, then hours and days), in magenta when it helps and red when it harms. A number an effect changes (THAC0,
+  Strength, damage, Charisma, Movement, AC) is drawn in that colour. The camp's Display shows the time left too.
 ## 1.4.0 - 2026-12-12
 
 ### Added

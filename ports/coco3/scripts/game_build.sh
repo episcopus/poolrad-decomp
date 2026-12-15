@@ -20,6 +20,15 @@ case "$CAMP_FIX" in
   code) PATCHES=(--patch "$REPO/ports/dos/patches/fix-command.patch") ;;
   *) PATCHES=(--patch "$REPO/ports/dos/patches/fix-command.patch" --patch "$REPO/ports/dos/patches/fix-menu.patch") ;;
 esac
+# the effects display (the DOS port's patches, ports/dos/README.md "The effects display"): the combat card and the character sheet list
+# each character's effects with their time left; in with POOL_QOL like the Fix command; POOL_EFFECTS=code puts in the code without
+# its callers (the screens are then the PC's), 0 leaves it out
+EFFECTS="${POOL_EFFECTS:-$([ "${POOL_QOL:-1}" = 0 ] && echo 0 || echo 1)}"
+case "$EFFECTS" in
+  0) ;;
+  code) PATCHES+=(--patch "$REPO/ports/dos/patches/effects-code.patch") ;;
+  *) PATCHES+=(--patch "$REPO/ports/dos/patches/effects-code.patch" --patch "$REPO/ports/dos/patches/effects-display.patch") ;;
+esac
 python3 "$REPO/tools/c/pas2c.py" --profile coco --placement placement.toml --peek-pointers $FAITHFUL ${PATCHES[@]+"${PATCHES[@]}"} --out "$GEN/pre" | tail -1
 python3 tools/prepatch.py "$GEN/pre"   # the dead initialisation of the PC's video tables (docs/HEAP-STUDY.md): 2,000 bytes of DGROUP less
 python3 tools/mkplan.py "$REPO" "$GEN/pre" "${NATIVE_BUDGET:-1300}" > placement-coco.toml

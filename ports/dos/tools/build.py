@@ -135,7 +135,9 @@ def link() -> str:
             (LINK / (name + "X.OBJ")).write_bytes(obj)
         (LINK / (name + ".PAS")).write_text("{$D-,L-}\r\n" + text)   # as rebuild.py: TPC's memory
     kind, emu = tp.find_emulator(None)
-    log = tp.run_tpc(kind, emu, LINK, ["/B", "/GD", "POOL.PAS"])
+    # /L: the link buffer on disk, not in memory (the same program; --faithful proves it): with the port's patches
+    # TPC ran out of memory linking the whole game in DOS's 640 KB (2026-12-13, the Scrolls view; the effects display too)
+    log = tp.run_tpc(kind, emu, LINK, ["/B", "/L", "/GD", "POOL.PAS"])
     if any(tp.ci(LINK, n) is None for n in ("POOL.EXE", "POOL.OVR", "POOL.MAP")) or "Error" in log:
         errs = "\n".join(l for l in log.splitlines() if "Error" in l)
         raise BuildError("the stage does not compile:\n%s" % (errs or log))

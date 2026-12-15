@@ -57,6 +57,7 @@ in the stage, and `make dist` does the same in `INSTALL.TXT`. Raise the number w
 | `tandy-strike.patch` | `SoundAttackArrives` is silenced at once by the `SetSoundDriverIdle(10)` after it (`src/OVL13.PAS:1497`); with the strike designed, a Tandy game waits `WaitHundredths(10)` first so it sounds. The only change of timing | ovl13 |
 | `fix-command.patch`, `fix-menu.patch` | A Fix command in the Camp menu ("Save View Magic Rest Alter Fix Exit"), after the FIX of the later Gold Box games, but repeated until it is done: the party ends fully healed with its spells memorized (below). `fix-command` is the code, `fix-menu` the menu entry; without `fix-menu` the F key is not offered and the game is the original's (`make sessions` replays that way) | ovl15, ovl20 |
 | `credits.patch` | The credits screen (`ShowCredits`, ovl01) names the port and its version where the PC's version line was, as the CoCo 3 port does: `REMASTERED BY: EPISCOPUS - V` and `VERSION`, then `FROM PC V1.3`; the programming block moves one row down into the empty row before graphic arts. `make sessions` leaves it out (every title sequence shows it) | ovl01 |
+| `effects-code.patch`, `effects-display.patch` | The effects display: the combat card and the character sheet (View) list every effect on a character or monster with its time left, in light magenta when it helps and light red when it harms, and a number an effect changes takes that colour; the camp's Display shows the time left too (below). `effects-code` is the code (`DrawEffects`, `EffectTimeText` and `EffectAttackBonus` in ovl30, `EffectStatColor` in ovl24), `effects-display` its callers: the card (`DrawCharacterPanel`), the AC of the roster and the card, the sheet (`ShowCharacterSheet`, `ShowCombatStats`, `ShowAbilityScore`) and the Display (`DisplaySpellEffects`). Without `effects-display` nothing reaches the code and the game is the original's (`make sessions` replays that way) | res12, ovl15, ovl19, ovl24, ovl30 |
 | `speed/unpack-rle.patch` | `UnpackRle` (res05), through which every DAX block passes, in assembler: a literal run is one `REP MOVSW`, a repeat run one `REP STOSB` | res05 |
 | `speed/tandy-glyph.patch` | `DrawGlyph`'s Tandy branch (res06), all text: a new `DrawTandyGlyph` shifts each font row out two bits at a time into the four banks, where the Pascal tested every bit with the font pointer reloaded | res06 |
 | `speed/tandy-blit.patch` | the Tandy row loop of `DrawPictureItem` and `DrawPictureItemClipped` (res07): the 3D view's tiles, sprites, icons. `TandyRows` does the trackers, the save-under and the copy (the masked one in an AND pass and an OR pass) each over all rows, with the original's quirks (the masked loop's `ShortInt` count, `SharedLoopIndex`), and falls back to the exact row-by-row order when rows could overlap | res07 |
@@ -95,8 +96,45 @@ with the mummy disease, which no cure and no rest heals. The rest is the game's 
 wandering monster ends the Fix and the camp, as it ends a Rest, and pressing a key asks "Stop Resting?" (Yes ends
 the Fix and leaves what is still being memorized pending; a Rest finishes it).
 
+### The effects display
+
+The combat card (the panel right of the combat map) shows the name, hit points, AC and weapon as before, then the
+status line only when the combatant is out of the fight, then its effects, one a row, down to the row above the
+combat messages; the original's "(Helpless)" line gives way to the effect that makes it so (Held, Asleep, Charmed,
+Helpless are listed first). The character sheet lists them in a column right of the name, from the top when there is
+no portrait and under it when there is, up to 12 rows. Each row is a short name (at most 8 letters: `Bless`,
+`Pro Evil`, `Images 3`, `Held`) and the time left, right-aligned: the rounds up to 99 (a round is a game minute,
+`EndCombatRound` advances the clock one), then whole hours (`2h`) and days (`3d`), rounded up; nothing for a permanent
+effect. When the effects do not fit, the last row says `+n more` in white. An effect that helps its bearer is light
+magenta (13), one that harms it light red (12); Prayer helps the side its caster was on and harms the other. Prayer
+and the 10' radius protections and Silence also show on everyone they act on: outside combat every party member,
+in combat whoever the original's own reach test reaches (`RunAffectHook`, ovl24:0160: `ScanTargets` 6 steps for
+Prayer, 1 for the others). Innate traits the camp's Display does not name either (racial bonuses, immunities, a
+monster's attack riders) are left out.
+
+A number an effect changes is drawn in the effect's colour: THAC0, lowered by what Bless, Curse, Cause Blindness,
+Bestow Curse and Prayer add to every attack roll (the attacker hooks that do not depend on the target), plus the
+to-hit part of Enlarge or Strength; Strength under Enlarge or Strength (magenta) or the disease's drain (red); damage
+under Enlarge or Strength; Charisma under Friends; Movement under Haste and Slow (the sheet's Movement swap is fixed
+in `fixes/sheet-haste-slow.patch`); and the AC Shield holds a character at (at least AC 3) on the roster, the card
+and the sheet. The camp's Display adds the time left after each effect's name when it fits the line. The design,
+with what was left out and why: `docs/EFFECTS-DISPLAY.md`.
+
+The code is in ovl30, beside `ScanTargets`, because res12 draws the card and res12 already uses ovl30 (ovl24, the
+affect unit, uses res12; the CoCo 3 translator cannot follow units that use each other). It is display only: it
+writes locals, saves and restores the whole `ScanTargets` table around its reach test, and the sheet's strength
+bonus lends the old strength for two calls and puts it back. Checked by playing the 13 sessions on the reference with
+and without `effects-display`: every checkpoint has the same random draws, clock, DGROUP and heap (relocated), and the
+same files written and sounds, only the screens differ. The card leaves the text cursor where the original's left it,
+for the messages that go on from it. `make sessions` replays the reference without `effects-display`, and
+`effects-code` alone links to nothing (the linker drops routines nobody calls: the program is byte for byte the one
+without either patch). With both, ovl30 grows to 6,437 bytes and ovl24 to 7,320 (from 10,923 when the code was all
+in ovl24); ovl16 stays the largest (18,028). `tools/build.py` links with `/L` (the link buffer on disk): with these
+patches TPC ran out of memory linking in 640 KB; the linked program is the same (`build.py --faithful` still gives the
+original's bytes).
+
 The speed patches change resident code, so every segment after res05 moves (the build lists every unit as different:
-their far calls point elsewhere). DGROUP's layout does not change: no patch adds a global or a typed constant, or an overlay stub entry (an overlay unit's stub has one per routine called from another unit, so the Fix command adds no interface routine and calls nothing across units that was not called across before; a stub that grows moves DGROUP, and `make sessions` then differs from boot on) (the sound patch's variables and scripts live in res03's code segment, beside the driver's own).
+their far calls point elsewhere). DGROUP's layout does not change: no patch adds a global or a typed constant, or an overlay stub entry (except `effects-display`, whose new cross-unit calls add stub entries to ovl30 and ovl24; `make sessions` leaves it out) (an overlay unit's stub has one per routine called from another unit, so the Fix command adds no interface routine and calls nothing across units that was not called across before; a stub that grows moves DGROUP, and `make sessions` then differs from boot on) (the sound patch's variables and scripts live in res03's code segment, beside the driver's own).
 
 The original has its own way past the wheel, `START STING`, but it also skips the title screens and arms
 developer keys (Ctrl-D debug mode, Ctrl-C quits: whitepaper, `ReadGameKey`). The patch changes only the wheel.
@@ -115,7 +153,7 @@ reference's behaviour exactly? `make func`, which does not care how fast either 
 | `make tandy` | DOSBox-X `machine=tandy`, headless, POOL.CFG `T`/`T`: the game shows every title screen of the original pixel for pixel, then the original's character menu (the original's `STING` run), and never the wheel question | 80 s |
 | `make tandy-deep` | DOSBox-X `machine=tandy` again, the reference and the game typing the same keys (`AUTOTYPE`): saved game A, the 3D view turning, a character sheet, the area map. No dice are drawn, so every screen the reference holds for 2 s must appear in the game's video pixel for pixel (12 screens): the speed patches on a real Tandy BIOS, DOS and video emulation | 2.5 min |
 | `make sound-check` | the Tandy driver of the game plays what the listening page played (`sound/check.py`): every tune captured in the oracle; a designed one writes its script byte for byte, a frame every second tick, then quiet; every other one the original's writes with the noise fix, tick for tick | 10 s |
-| `make sessions` | every session of `tests/sessions`, by the replay method of `tools/oracle/replay.py`: the original plays the key script and every read of the outside world is recorded; the wheel's reads are cut out; the reference replays the rest and must ask for the same reads in the same order and match the original's game state, screen and random count at every key read, every shot and every 20,000 reads; then the same random draws (kind, range, result, and the routine they return into: the link maps name it, since a fix moves code inside its unit), the same files written, the same sound requests. Where a fix of the original changes a screen or the game on purpose, `fixes/expected.toml` says where (README there). The reference it replays leaves out `fix-menu` and `credits` (on screen in camps and title sequences) and the two sound patches, which the method cannot follow: `tandy-sound` grows res03 by 3.1 KB, which moves DGROUP and so every pointer in the state, and `tandy-strike` waits a tenth of a second, which changes the clock readings (the five sessions with missile attacks part at their first strike). `sound-check` and `func` cover them | about 15 min |
+| `make sessions` | every session of `tests/sessions`, by the replay method of `tools/oracle/replay.py`: the original plays the key script and every read of the outside world is recorded; the wheel's reads are cut out; the reference replays the rest and must ask for the same reads in the same order and match the original's game state, screen and random count at every key read, every shot and every 20,000 reads; then the same random draws (kind, range, result, and the routine they return into: the link maps name it, since a fix moves code inside its unit), the same files written, the same sound requests. Where a fix of the original changes a screen or the game on purpose, `fixes/expected.toml` says where (README there). The reference it replays leaves out `fix-menu` and `credits` (on screen in camps and title sequences), `effects-display` (the combat card and the sheet) and the two sound patches, which the method cannot follow: `tandy-sound` grows res03 by 3.1 KB, which moves DGROUP and so every pointer in the state, and `tandy-strike` waits a tenth of a second, which changes the clock readings (the five sessions with missile attacks part at their first strike). `sound-check` and `func` cover them | about 15 min |
 | `make prof` | not a test: the 8088 profile of both builds and the gain, per session (below) | about 5 min |
 
 `make test` runs faithful, game, ref, func, sound-check and tandy.
