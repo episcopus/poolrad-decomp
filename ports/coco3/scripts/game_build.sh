@@ -20,6 +20,14 @@ case "$CAMP_FIX" in
   code) PATCHES=(--patch "$REPO/ports/dos/patches/fix-command.patch") ;;
   *) PATCHES=(--patch "$REPO/ports/dos/patches/fix-command.patch" --patch "$REPO/ports/dos/patches/fix-menu.patch") ;;
 esac
+# the Scrolls view of Cast (the DOS port's patches, ports/dos/README.md "The Scrolls view"): in with POOL_QOL like the Fix command;
+# POOL_SCROLLS=code puts in the view's code without its callers (Cast is then the PC's), 0 leaves it out
+SCROLLS="${POOL_SCROLLS:-$([ "${POOL_QOL:-1}" = 0 ] && echo 0 || echo 1)}"
+case "$SCROLLS" in
+  0) ;;
+  code) PATCHES+=(--patch "$REPO/ports/dos/patches/scroll-spells.patch") ;;
+  *) PATCHES+=(--patch "$REPO/ports/dos/patches/scroll-spells.patch" --patch "$REPO/ports/dos/patches/scroll-cast.patch") ;;
+esac
 # the effects display (the DOS port's patches, ports/dos/README.md "The effects display"): the combat card and the character sheet list
 # each character's effects with their time left; in with POOL_QOL like the Fix command; POOL_EFFECTS=code puts in the code without
 # its callers (the screens are then the PC's), 0 leaves it out

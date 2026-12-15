@@ -40,6 +40,13 @@ rebuild; its credits screen says so (REMASTERED BY: EPISCOPUS - V@PORT_VERSION@)
   wandering monster ends the Fix and the camp, and a key press asks to
   stop resting. The Camp menu line no longer shows the title Camp:, so the
   new entry fits.
+- Cast has a Scrolls view: when a character carries scrolls with spells it
+  can cast, the Choose Spell line shows Cast Scrolls Exit. Scrolls (S) lists
+  every spell on the character's scrolls in one list, by level, and casts
+  the chosen spell as Use would cast it from its scroll, without readying
+  it. It works wherever Cast does: the camp's Magic menu, the adventure
+  menu and combat, where a character with scrolls but no memorized spell
+  now gets Cast too.
 - Effects are shown. The combat card and the character sheet (View) list
   every effect on a character or monster (Bless, Prayer, Shield, Held,
   Poisoned, Slowed...) with the time left: rounds up to 99 (a round is a

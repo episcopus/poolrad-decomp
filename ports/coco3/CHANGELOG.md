@@ -7,9 +7,14 @@ first goes up when an update makes you start over or change hardware, the second
 ## Unreleased
 
 ### Added
+- Scrolls in Cast: when a character carries scrolls with spells it can cast, the Choose Spell line shows `Cast Scrolls Exit`. Scrolls (S) lists every
+  spell on the character's scrolls in one list, by level from the 1st to the 7th, and casts the chosen spell as Use would cast it from its scroll,
+  without readying the scroll. It works wherever Cast does: the camp's Magic menu, the adventure menu and combat, where a character with scrolls but
+  no memorized spell now gets Cast too. Exit returns to the spells in memory.
 - Effects on the combat card and the character sheet: every effect on a character or monster (Bless, Prayer, Shield, Held, Poisoned...) is listed
   with its time left (rounds up to 99, then hours and days), in magenta when it helps and red when it harms. A number an effect changes (THAC0,
   Strength, damage, Charisma, Movement, AC) is drawn in that colour. The camp's Display shows the time left too.
+
 ## 1.4.0 - 2026-12-12
 
 ### Added

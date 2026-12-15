@@ -1,0 +1,131 @@
+--- a/OVL08.PAS
++++ b/OVL08.PAS
+@@ -278,8 +278,10 @@
+   game variable VarNoCasting is 0, Turn for a cleric (ClassLevels[0]) that has not turned yet, and
+   Quick Done. With the key flag of ReadPromptChoice set only the Alt keys pass; the menu repeats until one
+   of the command keys of PlayerTurn comes. Flag first records whether a spell is memorized, then
+-  holds ReadPromptChoice's key flag. }
++  holds ReadPromptChoice's key flag. The ports offer Cast also for a spell on a scroll (patch scroll-cast). }
+ procedure CombatMenu(Who: PCharacter; var Cmd: Char);
++const
++  ScrollSpellKind = 8;          { BuildSpellList: whether a scroll holds a spell the character can cast }
+ var
+   Menu: string[40];
+   I: Byte;
+@@ -293,6 +295,10 @@
+   Flag := 0;
+   for I := 0 to 20 do
+     if Who^.Spells[I] > 0 then Flag := 1;
++  { the ports' Cast (patch scroll-cast): also for a spell on a scroll Who can cast (ovl22 BuildSpellList kind 8,
++    for SelectedCharacter, who is Who here), while he may use magic items }
++  if (Flag = 0) and (Who^.Combat^.CanUseMagicItem <> 0) and (BuildSpellList(ScrollSpellKind) <> 0) then
++    Flag := 1;
+   if (Flag <> 0) and (Who^.Combat^.CanCast <> 0) and (GameVars^[VarNoCasting] = 0) then
+     Menu := Menu + 'Cast ';
+   if (Who^.ClassLevels[0] > 0) and (Who^.Combat^.Turned = 0) then Menu := Menu + 'Turn ';
+--- a/OVL13.PAS
++++ b/OVL13.PAS
+@@ -1295,12 +1295,17 @@
+   Combat^.PendingSpell and the delay is taken off Combat^.Initiative (at least 1), so the spell
+   finishes on the caster's next turn (PlayerTurn ovl08:031A, ovl09 CastMemorizedSpell).
+   QUIRK ovl13:2417: the byte local after Spell is declared and never read; it shifts every later
+-  local down one byte and is what makes the frame $1A. Globals: SelectedCharacter. }
++  local down one byte and is what makes the frame $1A. Globals: SelectedCharacter.
++  The ports add the Scrolls view (patch scroll-cast): a spell chosen there is cast as the Use of its scroll
++  casts it, at once and ending the turn. }
+ procedure CastCombatSpell(SpellNumber, NoRedraw: Byte; var Done: Byte);
+ const
+   { The SpellTable bytes e15 tests (TSpellEntry.PadB). }
+   SpellCombatFlag = $B;          { +$B: 0 marks a spell castable only in camp }
+   SpellCastDelay = $C;           { +$C: div 3 gives the casting delay in rows }
++  { the ports' Cast with the Scrolls view (patch scroll-cast, ovl19 ChooseSpellFromList) }
++  CastWithScrolls = 7;           { ChooseSpellFromList's DisplayMode }
++  ScrollSpellListed = 2;         { its Listed when the spell is on the scroll CurrentItem }
+ var
+   Spell: Byte;                   { the spell number cast, 0 while none is chosen }
+   Unused: Byte;                  { QUIRK ovl13:2417: declared but never read }
+@@ -1308,6 +1313,7 @@
+   Choice: Word;                  { ChooseSpellFromList's list position }
+   Listed: Byte;                  { nonzero when ChooseSpellFromList has spells to show }
+   ChosenChar: PCharacter;        { the caster (SelectedCharacter at entry) }
++  Scroll: PItem;                 { the scroll a spell of the Scrolls view is cast from }
+ begin
+   ChosenChar := SelectedCharacter;
+   Listed := 1;
+@@ -1315,7 +1321,7 @@
+   Done := 0;
+   Spell := SpellNumber;
+   if Spell = 0 then
+-    Spell := ChooseSpellFromList(0, 1, Choice, Listed);
++    Spell := ChooseSpellFromList(0, CastWithScrolls, Choice, Listed);
+   if Spell > 0 then
+     if SpellTable[Spell].PadB[SpellCombatFlag] = 0 then
+     begin
+@@ -1329,7 +1335,19 @@
+     DrawCharacterPanel(ChosenChar);
+   end;
+   if Spell <= 0 then
++    Exit;
++  if Listed = ScrollSpellListed then
++  begin
++    { as the Use of the scroll (ovl19 UseItem): cast at once, the turn ends, the scroll loses the spell }
++    Scroll := CurrentItem;
++    ItemAffectUse := True;
++    CastChosenSpell(Spell, ChosenChar^.Quick, 0, Done);
++    ItemAffectUse := False;
++    Done := EndCombatTurn(ChosenChar);
++    if Done <> 0 then
++      ConsumeScrollSpell(ChosenChar, Scroll, Spell);
+     Exit;
++  end;
+   CastTime := SpellTable[Spell].PadB[SpellCastDelay] div 3;
+   if CastTime = 0 then
+   begin
+--- a/OVL15.PAS
++++ b/OVL15.PAS
+@@ -238,25 +238,42 @@
+ end;
+ { ovl15:04A1. The Cast command: when MayUseMagic allows it, repeatedly lists SelectedCharacter's memorized
+   spells (ChooseSpellFromList) and casts the chosen one in a cleared text window (CastChosenSpell), until the list
+-  is left; 'has no spells memorized' when there is none. Clears PickedSpellCharacter first and redraws the screen
++  is left; 'has no spells memorized' when there is none. The ports add the Scrolls view (patch scroll-cast): a
++  spell chosen there is cast as the Use of its scroll casts it. Clears PickedSpellCharacter first and redraws the screen
+   (RedrawView) when something was shown. The camp's Magic menu and ovl14's wilderness keys. }
+ procedure CastSpells;
++const
++  { the ports' Cast with the Scrolls view (patch scroll-cast, ovl19 ChooseSpellFromList) }
++  CastWithScrolls = 7;          { ChooseSpellFromList's DisplayMode }
++  ScrollSpellListed = 2;        { its Listed when the spell is on the scroll CurrentItem }
+ var
+   Choice: Word;
+   Listed, Redraw, Done, Spell: Byte;
++  Scroll: PItem;                { the scroll the spell is cast from }
+ begin
+   Redraw := 0;
+   Choice := NoChoice;
+   PickedSpellCharacter := nil;
+   if MayUseMagic(ActionCast) then
+     repeat
+-      Spell := ChooseSpellFromList(ListMemorized, 1, Choice, Listed);
++      Spell := ChooseSpellFromList(ListMemorized, CastWithScrolls, Choice, Listed);
+       if Spell <> 0 then
+       begin
+         Redraw := 1;
+         DrawWindowFrame(1, $11, $26, $16, 0);
+         ClearWindow(1, $11, $26, $16);
+-        CastChosenSpell(Spell, 0, 1, Done);
++        if Listed = ScrollSpellListed then
++        begin
++          { as the Use of the scroll (ovl19 UseItem): an item's spell, which the scroll loses once cast }
++          Scroll := CurrentItem;
++          ItemAffectUse := True;
++          CastChosenSpell(Spell, SelectedCharacter^.Quick, 0, Done);
++          ItemAffectUse := False;
++          if Done <> 0 then
++            ConsumeScrollSpell(SelectedCharacter, Scroll, Spell);
++        end
++        else
++          CastChosenSpell(Spell, 0, 1, Done);
+         Choice := NoChoice;
+       end
+       else if Listed <> 0 then

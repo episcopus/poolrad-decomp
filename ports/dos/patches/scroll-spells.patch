@@ -1,0 +1,259 @@
+--- a/OVL22.PAS
++++ b/OVL22.PAS
+@@ -81,6 +81,117 @@
+ procedure MonsterBreath(Who: PCharacter; Affect: PAffect; Unused: Byte);
+ implementation
+ 
++{ The ports' Scrolls view (patches scroll-spells and scroll-cast, not in the original): the spells of
++  SelectedCharacter's scrolls in one list, by spell level (1st to 7th), within a level by spell number, then
++  in the order of the carried items and of each scroll's three spell bytes. A scroll counts when the
++  character's classes may ready it (ItemTable ClassMask against ClassBits, ReadyItem's Wrong Class test) and
++  its spells can be read, as AddItemSpells decides: its names were read before, the character carries Read
++  Magic, or a cleric holds a cleric's scroll. A spell being scribed (pending bit) is listed with ' *', as the
++  Use of the scroll lists it. Action: ScrollWalkAny returns 1 at the first such spell and changes nothing;
++  ScrollWalkBuild appends the lines to SpellMenuList (a heading line SpellLevelNames[level] before each
++  level's first spell, then '  ' or ' *' and the spell's name), marks the names of the listed scrolls read
++  (HiddenNames 0, as AddItemSpells does) and returns the number of spells; ScrollWalkFind sets CurrentItem to
++  the scroll of spell line Wanted (0-based, headings not counted) and returns that spell's number. 0 when
++  nothing was found. Unlike AddSpellMenuLine it keeps nothing in SpellMenuSpells or SpellMenuItems (21 and
++  49 entries), so any number of scrolls can be listed: the picker finds the line's scroll by walking again. }
++function WalkScrollSpells(Action, Wanted: Byte): Byte;
++const
++  ScrollWalkAny = 0;
++  ScrollWalkBuild = 1;
++  ScrollWalkFind = 2;
++  ReadMagicAffect = $10;          { as AddItemSpells: Read Magic shows the hidden spell names }
++  ClericScrollClass = $0C;        { as AddItemSpells: ItemTable Slot of a cleric's scroll }
++  FirstLevel = 1;
++  { the highest SpellTable level: 7, spell 56 Restoration (a cleric's, only on scrolls); its heading is
++    SpellLevelNames[7] '7th Level', which the storage DS:0A79..0C12 holds past the [0..3] POOLVARS declares
++    (AddSpellMenuLine reads it the same way for the Use of such a scroll) }
++  LastLevel = 7;
++  ScrollSpellSlots = 3;           { an item's Affects[1..3] are the scroll's spells }
++var
++  Level: ShortInt;                { the level walked (SpellTable Level is a ShortInt) }
++  Spell: Byte;                    { the spell number walked, 1..LastSpell }
++  Item: PItem;                    { the carried item looked at }
++  Slot: Byte;                     { the scroll's spell byte, 1..3 }
++  Count: Byte;                    { the spells walked so far }
++  ReadsAll: Boolean;              { the character carries Read Magic }
++  Affect: Pointer;                { HasAffect's affect, not used }
++  Tail: PMenuLine;                { the last line appended, nil before the first }
++  HeadingDone: Boolean;           { the heading of Level is in the list }
++
++  { appends one line to SpellMenuList }
++  procedure AppendLine(Text: String40; Heading: Byte);
++  var
++    Line: PMenuLine;
++  begin
++    GetMem(Line, MenuLineBytes);
++    Line^.Text := Text;
++    Line^.Flag29 := Heading;
++    Line^.Next := nil;
++    if Tail = nil then
++      SpellMenuList := Line
++    else
++      Tail^.Next := Line;
++    Tail := Line;
++  end;
++
++begin
++  WalkScrollSpells := 0;
++  Count := 0;
++  Tail := nil;
++  ReadsAll := HasAffect(SelectedCharacter, ReadMagicAffect, Affect);
++  for Level := FirstLevel to LastLevel do
++  begin
++    HeadingDone := False;
++    for Spell := 1 to LastSpell do
++      if SpellTable[Spell].Level = Level then
++      begin
++        Item := SelectedCharacter^.Items;
++        while Item <> nil do
++        begin
++          if IsScroll(Item) and
++             ((ItemTable[Item^.ItemType].ClassMask and SelectedCharacter^.ClassBits) <> 0) and
++             ((Item^.HiddenNames = 0) or ReadsAll or
++              ((SelectedCharacter^.ClassLevels[0] > 0) and
++               (ItemTable[Item^.ItemType].Slot = ClericScrollClass))) then
++            for Slot := 1 to ScrollSpellSlots do
++              if (Item^.Affects[Slot] and SpellMask) = Spell then
++              begin
++                case Action of
++                  ScrollWalkAny:
++                    begin
++                      WalkScrollSpells := 1;
++                      Exit;
++                    end;
++                  ScrollWalkFind:
++                    if Count = Wanted then
++                    begin
++                      CurrentItem := Item;
++                      WalkScrollSpells := Spell;
++                      Exit;
++                    end;
++                  ScrollWalkBuild:
++                    begin
++                      Item^.HiddenNames := 0;
++                      if not HeadingDone then
++                      begin
++                        AppendLine(SpellLevelNames[Level], 1);
++                        HeadingDone := True;
++                      end;
++                      if Item^.Affects[Slot] > SpellMask then
++                        AppendLine(' *' + SpellNames[Spell], 0)
++                      else
++                        AppendLine('  ' + SpellNames[Spell], 0);
++                    end;
++                end;
++                Inc(Count);
++              end;
++          Item := Item^.Next;
++        end;
++      end;
++  end;
++  if Action = ScrollWalkBuild then
++    WalkScrollSpells := Count;
++end;
+ { ovl22:008A: retf 6: 6 bytes of parameters; 98 bytes of locals }
+ { ovl22:008A. The spell menu picker ChooseSpellFromList (ovl19:299C) calls once BuildSpellList has filled
+   SpellMenuList: it shows the list in the spell window through ChooseFromList, asking again until the player
+@@ -109,6 +220,12 @@
+   MemorizeMode = 2;
+   ScribeMode = 3;
+   LearnMode = 4;
++  { the ports' Cast (patch scroll-spells): the memorized spells with the word Scrolls, and the Scrolls view }
++  CastOrScrollsMode = 5;        { 'Cast Scrolls': S (or Enter on the word Scrolls) returns ScrollsChosen }
++  CastFromScrollMode = 6;       { 'Cast' on the Scrolls view: CurrentItem becomes the chosen line's scroll }
++  ScrollsChosen = $FF;          { not a spell number (they are below $80) }
++  ScrollsWord = 2;              { the word Scrolls is the second of 'Cast Scrolls' }
++  ScrollWalkFind = 2;           { WalkScrollSpells' Action }
+   KeyNone = #0;
+   KeyEnter = #13;
+   ShortWindowBottom = $0F;      { the Memorize window ends on row 15 }
+@@ -137,10 +254,12 @@
+     MemorizeMode: Prompt := 'Memorize';
+     ScribeMode: Prompt := 'Scribe';
+     LearnMode: Prompt := 'Learn';
++    CastOrScrollsMode: Prompt := 'Cast Scrolls';
++    CastFromScrollMode: Prompt := 'Cast';
+   else
+     Prompt := '';
+   end;
+-  if Mode in [CastMode..LearnMode] then
++  if Mode in [CastMode..LearnMode, CastOrScrollsMode, CastFromScrollMode] then
+     Title := 'Choose Spell: '
+   else
+     Title := '';
+@@ -159,7 +278,7 @@
+     Redraw := 1;
+     Choice := 0;
+   end;
+-  if (Mode = LearnMode) or (Mode = CastMode) then
++  if (Mode = LearnMode) or (Mode = CastMode) or (Mode = CastOrScrollsMode) or (Mode = CastFromScrollMode) then
+     Redraw := 1;
+   Selected := nil;
+   repeat
+@@ -176,6 +295,11 @@
+   end;
+   if Key in [KeyNone, 'E'] then
+     PickSpellFromMenu := 0
++  else if (Mode = CastOrScrollsMode) and
++    ((Key = 'S') or ((Key = KeyEnter) and (PromptWordChoice = ScrollsWord))) then
++    PickSpellFromMenu := ScrollsChosen
++  else if Mode = CastFromScrollMode then
++    PickSpellFromMenu := WalkScrollSpells(ScrollWalkFind, SpellIndex)
+   else
+     PickSpellFromMenu := SpellMenuSpells[SpellIndex];
+   if Mode = ScribeMode then
+@@ -324,6 +448,10 @@
+     2: AddItemSpells(0);
+     3: AddScrollSpells(0);
+     6: AddScrollSpells(1);
++    { the ports' Scrolls view (patch scroll-spells): 7 lists the spells of every scroll by level, 8 only tells
++      whether there is one (it builds nothing) }
++    7: I := WalkScrollSpells(1, 0);
++    8: BuildSpellList := WalkScrollSpells(0, 0);
+     4:
+       for I := 1 to $38 do
+         if (SelectedCharacter^.SpellSlots[SpellTable[I].SpellClass, SpellTable[I].Level] > 0) and
+--- a/OVL19.PAS
++++ b/OVL19.PAS
+@@ -1236,7 +1236,14 @@
+   CharacterMoneyValueInGold := (TotalCopper + HalfGoldCopperValue) div CoinCopperValues[GoldCoinIndex];
+ end;
+ { ovl19:299C. Sets Listed from the requested spell list. If Choice is negative it opens and titles the
+-  spell window; it then delegates selection to ovl22. }
++  spell window; it then delegates selection to ovl22.
++  The ports' Cast (patches scroll-spells and scroll-cast, not in the original): DisplayMode 7 is the Cast of
++  the camp, the wilderness and combat. The memorized spells show with the word Scrolls when the character
++  has a spell on a scroll he can cast (ovl22 BuildSpellList kind 8; in combat only while he may use magic
++  items, as the Use of the item menu); Scrolls opens the Scrolls view, every such spell by level (kind 7,
++  'on Scrolls'), and its Exit goes back to the memorized spells. With no spell memorized the Scrolls view
++  opens at once. A spell chosen there comes back with Listed 2 (ScrollSpellListed) and CurrentItem the
++  scroll that holds it: the caller casts it as the Use of that scroll does (UseItem). }
+ function ChooseSpellFromList(SpellListKind, DisplayMode: Byte; var Choice: Word;
+   var Listed: Byte): Byte;
+ const
+@@ -1247,11 +1254,53 @@
+   SpellListToChooseFrom = 4;
+   SpellListToMemorize = 5;
+   SpellListToScribe = 6;
++  SpellListScrollsByLevel = 7;  { the ports' Scrolls view (ovl22 BuildSpellList) }
++  SpellListAnyScroll = 8;       { whether there is a spell for it, nothing listed }
+   TitleRow = 1;
+   TitleColor = 10;
++  CastMode = 1;                 { PickSpellFromMenu's modes }
++  CastOrScrollsMode = 5;        { 'Cast Scrolls' }
++  CastFromScrollMode = 6;       { 'Cast' on the Scrolls view }
++  CastWithScrolls = 7;          { the DisplayMode of the ports' Cast (not a PickSpellFromMenu mode) }
++  ScrollsChosen = $FF;          { PickSpellFromMenu's result for the word Scrolls }
++  ScrollSpellListed = 2;        { Listed: the spell is on the scroll CurrentItem }
++  NewWindow = $FFFF;            { a negative Choice: the window is drawn again }
+ var
+   ModeDescription: String40;
++  HasScrolls: Boolean;          { the word Scrolls is offered }
++  Spell: Byte;                  { the spell chosen, or ScrollsChosen }
++  ScrollChoice: Word;           { the Scrolls view's list position }
++  ScrollListed: Byte;           { the Scrolls view's Listed }
+ begin
++  if DisplayMode = CastWithScrolls then
++  begin
++    HasScrolls := ((ViewMode <> ViewModeCombat) or (SelectedCharacter^.Combat^.CanUseMagicItem <> 0)) and
++      (BuildSpellList(SpellListAnyScroll) <> 0);
++    repeat
++      if HasScrolls then
++        Spell := ChooseSpellFromList(SpellListKind, CastOrScrollsMode, Choice, Listed)
++      else
++        Spell := ChooseSpellFromList(SpellListKind, CastMode, Choice, Listed);
++      if HasScrolls and (Listed = 0) then
++        Spell := ScrollsChosen;
++      if Spell = ScrollsChosen then
++      begin
++        ScrollChoice := NewWindow;
++        Spell := ChooseSpellFromList(SpellListScrollsByLevel, CastFromScrollMode, ScrollChoice, ScrollListed);
++        if Spell <> 0 then
++          Listed := ScrollSpellListed
++        else if Listed <> 0 then
++        begin
++          Spell := ScrollsChosen;
++          Choice := NewWindow;
++        end
++        else
++          Listed := ScrollListed;
++      end;
++    until Spell <> ScrollsChosen;
++    ChooseSpellFromList := Spell;
++    Exit;
++  end;
+   case SpellListKind of
+     SpellListInMemory: ModeDescription := 'in Memory';
+     SpellListInSpellBook: ModeDescription := 'in Spell Book';
+@@ -1260,6 +1309,7 @@
+     SpellListToChooseFrom: ModeDescription := 'to choose from';
+     SpellListToMemorize: ModeDescription := 'to be memorized';
+     SpellListToScribe: ModeDescription := 'to be scribed';
++    SpellListScrollsByLevel: ModeDescription := 'on Scrolls';
+   else
+     ModeDescription[0] := #0;
+   end;

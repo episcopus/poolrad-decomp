@@ -57,6 +57,7 @@ in the stage, and `make dist` does the same in `INSTALL.TXT`. Raise the number w
 | `tandy-strike.patch` | `SoundAttackArrives` is silenced at once by the `SetSoundDriverIdle(10)` after it (`src/OVL13.PAS:1497`); with the strike designed, a Tandy game waits `WaitHundredths(10)` first so it sounds. The only change of timing | ovl13 |
 | `fix-command.patch`, `fix-menu.patch` | A Fix command in the Camp menu ("Save View Magic Rest Alter Fix Exit"), after the FIX of the later Gold Box games, but repeated until it is done: the party ends fully healed with its spells memorized (below). `fix-command` is the code, `fix-menu` the menu entry; without `fix-menu` the F key is not offered and the game is the original's (`make sessions` replays that way) | ovl15, ovl20 |
 | `credits.patch` | The credits screen (`ShowCredits`, ovl01) names the port and its version where the PC's version line was, as the CoCo 3 port does: `REMASTERED BY: EPISCOPUS - V` and `VERSION`, then `FROM PC V1.3`; the programming block moves one row down into the empty row before graphic arts. `make sessions` leaves it out (every title sequence shows it) | ovl01 |
+| `scroll-spells.patch`, `scroll-cast.patch` | The Scrolls view: the Choose Spell line of Cast offers Scrolls ("Choose Spell: Cast Scrolls Exit"), which lists every spell on the character's scrolls in one list, by level from the 1st to the 7th, and casts the chosen one as the scroll's Use would (below). `scroll-spells` is the view (an implementation routine of ovl22 and a mode of `ChooseSpellFromList`), `scroll-cast` its callers: the Cast of the camp's Magic menu and of the adventure menu (`CastSpells`), the Cast of combat (`CastCombatSpell`, and `CombatMenu` offers Cast to a character with scrolls only). Without `scroll-cast` nothing reaches the view and the game is the original's (`make sessions` replays that way) | ovl08, ovl13, ovl15, ovl19, ovl22 |
 | `effects-code.patch`, `effects-display.patch` | The effects display: the combat card and the character sheet (View) list every effect on a character or monster with its time left, in light magenta when it helps and light red when it harms, and a number an effect changes takes that colour; the camp's Display shows the time left too (below). `effects-code` is the code (`DrawEffects`, `EffectTimeText` and `EffectAttackBonus` in ovl30, `EffectStatColor` in ovl24), `effects-display` its callers: the card (`DrawCharacterPanel`), the AC of the roster and the card, the sheet (`ShowCharacterSheet`, `ShowCombatStats`, `ShowAbilityScore`) and the Display (`DisplaySpellEffects`). Without `effects-display` nothing reaches the code and the game is the original's (`make sessions` replays that way) | res12, ovl15, ovl19, ovl24, ovl30 |
 | `speed/unpack-rle.patch` | `UnpackRle` (res05), through which every DAX block passes, in assembler: a literal run is one `REP MOVSW`, a repeat run one `REP STOSB` | res05 |
 | `speed/tandy-glyph.patch` | `DrawGlyph`'s Tandy branch (res06), all text: a new `DrawTandyGlyph` shifts each font row out two bits at a time into the four banks, where the Pascal tested every bit with the font pointer reloaded | res06 |
@@ -95,6 +96,29 @@ its spells are memorized." A member the game cannot heal is not counted as wound
 with the mummy disease, which no cure and no rest heals. The rest is the game's own, with its interruptions: a
 wandering monster ends the Fix and the camp, as it ends a Rest, and pressing a key asks "Stop Resting?" (Yes ends
 the Fix and leaves what is still being memorized pending; a Rest finishes it).
+
+### The Scrolls view
+
+Cast shows the spells in memory with the line `Choose Spell: Cast Scrolls Exit` when the character has a scroll
+spell it can cast (S or Enter on Scrolls opens the view); with no spell in memory, Cast opens the view directly. The
+view, `<name>'s Spells on Scrolls`, has one line per spell on each scroll, under level headings from the 1st to the
+7th (Restoration, a cleric's 7th level spell, exists only on scrolls), in the spell table's order within a level, so
+two scrolls with Prayer show Prayer twice. A spell on a scroll the character cannot use is not listed, by the rules of the
+original's Ready and Use: the scroll's class must be the character's ("Wrong Class" at Ready), and a magic-user scroll
+must have been read (Read Magic, or the character's Read Magic affect); a cleric reads clerical scrolls at once. Listing
+a scroll's spells marks the scroll as read. A spell chosen for scribing has `*` before its name, as in the scribe
+view.
+
+Choosing a spell casts it as Use would cast it from that scroll, without readying the scroll: the spell's own targeting
+("Cast Spell on Whom", aiming in combat), then the spell leaves the scroll (a scroll
+with no spell left is gone). In combat the cast ends the character's turn, as Use does, and a character must be
+able to use a magic item that turn. Exit returns to the spells in memory (or out of Cast when the view opened
+directly). The original's Use of a scroll still works as before.
+
+`make sessions` replays the reference without `scroll-cast`, and the two patches change no segment of the
+reference: `scroll-spells` alone is unreachable code inside ovl19 and ovl22. The overlays grow (ovl22 to 15,899 bytes,
+ovl13 to 16,209) but ovl16 stays the largest (18,028), so the overlay buffer and the heap start where they did.
+These patches too need the `/L` link of `tools/build.py` (the effects display, below).
 
 ### The effects display
 
@@ -153,7 +177,7 @@ reference's behaviour exactly? `make func`, which does not care how fast either 
 | `make tandy` | DOSBox-X `machine=tandy`, headless, POOL.CFG `T`/`T`: the game shows every title screen of the original pixel for pixel, then the original's character menu (the original's `STING` run), and never the wheel question | 80 s |
 | `make tandy-deep` | DOSBox-X `machine=tandy` again, the reference and the game typing the same keys (`AUTOTYPE`): saved game A, the 3D view turning, a character sheet, the area map. No dice are drawn, so every screen the reference holds for 2 s must appear in the game's video pixel for pixel (12 screens): the speed patches on a real Tandy BIOS, DOS and video emulation | 2.5 min |
 | `make sound-check` | the Tandy driver of the game plays what the listening page played (`sound/check.py`): every tune captured in the oracle; a designed one writes its script byte for byte, a frame every second tick, then quiet; every other one the original's writes with the noise fix, tick for tick | 10 s |
-| `make sessions` | every session of `tests/sessions`, by the replay method of `tools/oracle/replay.py`: the original plays the key script and every read of the outside world is recorded; the wheel's reads are cut out; the reference replays the rest and must ask for the same reads in the same order and match the original's game state, screen and random count at every key read, every shot and every 20,000 reads; then the same random draws (kind, range, result, and the routine they return into: the link maps name it, since a fix moves code inside its unit), the same files written, the same sound requests. Where a fix of the original changes a screen or the game on purpose, `fixes/expected.toml` says where (README there). The reference it replays leaves out `fix-menu` and `credits` (on screen in camps and title sequences), `effects-display` (the combat card and the sheet) and the two sound patches, which the method cannot follow: `tandy-sound` grows res03 by 3.1 KB, which moves DGROUP and so every pointer in the state, and `tandy-strike` waits a tenth of a second, which changes the clock readings (the five sessions with missile attacks part at their first strike). `sound-check` and `func` cover them | about 15 min |
+| `make sessions` | every session of `tests/sessions`, by the replay method of `tools/oracle/replay.py`: the original plays the key script and every read of the outside world is recorded; the wheel's reads are cut out; the reference replays the rest and must ask for the same reads in the same order and match the original's game state, screen and random count at every key read, every shot and every 20,000 reads; then the same random draws (kind, range, result, and the routine they return into: the link maps name it, since a fix moves code inside its unit), the same files written, the same sound requests. Where a fix of the original changes a screen or the game on purpose, `fixes/expected.toml` says where (README there). The reference it replays leaves out `fix-menu` and `credits` (on screen in camps and title sequences), `scroll-cast` (a word on the Cast list) and `effects-display` (the combat card and the sheet) and the two sound patches, which the method cannot follow: `tandy-sound` grows res03 by 3.1 KB, which moves DGROUP and so every pointer in the state, and `tandy-strike` waits a tenth of a second, which changes the clock readings (the five sessions with missile attacks part at their first strike). `sound-check` and `func` cover them | about 15 min |
 | `make prof` | not a test: the 8088 profile of both builds and the gain, per session (below) | about 5 min |
 
 `make test` runs faithful, game, ref, func, sound-check and tandy.

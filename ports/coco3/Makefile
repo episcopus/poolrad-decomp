@@ -223,11 +223,14 @@ FIXES ?= $(QOL)
 # the camp's Fix command (the DOS port's patches): with the quality of life changes by default; CAMP_FIX=code with QOL=0 FIXES=1 plays the sessions on its code
 # without the menu entry (Rest must be unchanged), CAMP_FIX=0 leaves it out
 CAMP_FIX ?= $(QOL)
+# the Scrolls view of Cast (the DOS port's patches scroll-spells and scroll-cast): with the quality of life changes by default; SCROLLS=code puts in
+# the view's code without its callers, SCROLLS=0 leaves it out
+SCROLLS ?= $(QOL)
 # the effects display on the combat card and the character sheet (the DOS port's patches effects-code and effects-display): with the
 # quality of life changes by default; EFFECTS=code puts in the code without its callers, EFFECTS=0 leaves it out
 EFFECTS ?= $(QOL)
 game:
-	@$(TC) env POOL_QOL=$(QOL) POOL_FIXES=$(FIXES) POOL_CAMP_FIX=$(CAMP_FIX) POOL_EFFECTS=$(EFFECTS) scripts/game_build.sh
+	@$(TC) env POOL_QOL=$(QOL) POOL_FIXES=$(FIXES) POOL_CAMP_FIX=$(CAMP_FIX) POOL_SCROLLS=$(SCROLLS) POOL_EFFECTS=$(EFFECTS) scripts/game_build.sh
 
 # Look at it. The game reads its storage through sec_io (decision D13); the development backend is the harness' own, a write tap
 # of MAME's Lua, so there is no window to play in until a backend XRoar or a real CoCo can serve (DriveWire, after 8.9).

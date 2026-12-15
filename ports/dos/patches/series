@@ -7,6 +7,8 @@ tandy-strike.patch    # ovl13: the designed missile strike sounds before the dri
 fix-command.patch     # ovl15/ovl20: the camp's Fix command (F), cure, memorize and rest until the party is healed and its spells memorized
 fix-menu.patch        # the Camp menu shows Fix (CampMenuText, without the title Camp: to fit 40 columns); without it the F key is not offered
 credits.patch         # ovl01 ShowCredits: the port and its version (VERSION) where the PC's version line was, as on the CoCo 3
+scroll-spells.patch   # ovl19/ovl22: the Scrolls view of Cast, every spell on the character's scrolls by level; reached only through scroll-cast
+scroll-cast.patch     # ovl08/ovl13/ovl15: Cast (camp, wilderness, combat) offers Scrolls and casts a spell from it as the scroll's Use
 effects-code.patch    # ovl24: the effects of a character as the card and the sheet show them (names, time left, colours); reached only through effects-display
 effects-display.patch # res12/ovl19/ovl15: the combat card and the character sheet list the effects with their time left; stats an effect changes in its colour
 # speed patches (patches/speed/): the same game, faster on an 8088; tools/func.py shows the behaviour is the reference's
