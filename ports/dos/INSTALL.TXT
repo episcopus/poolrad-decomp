@@ -34,12 +34,13 @@ rebuild; its credits screen says so (REMASTERED BY: EPISCOPUS - V@PORT_VERSION@)
   each hour, and a few memory leaks are gone (fixes/README.md in the
   source lists them all).
 - The Camp menu has a new command, Fix (F): the party casts Cure Light
-  Wounds on whoever needs it, memorizes a spell in every empty slot and
-  rests, over and over, until everyone is healed and every spell is
-  memorized. The spells cast during the Fix come back in the same slots. A
-  wandering monster ends the Fix and the camp, and a key press asks to
-  stop resting. The Camp menu line no longer shows the title Camp:, so the
-  new entry fits.
+  Wounds on whoever needs it, memorizes Cure Light Wounds again and rests,
+  over and over, until everyone is healed. The cures cast during the Fix
+  come back in the same slots, and a cleric's empty level 1 slots get Cure
+  Light Wounds; other empty slots stay empty (choose them with Memorize
+  first, the Fix's rests study them). A wandering monster ends the Fix and
+  the camp, and a key press asks to stop resting. The Camp menu line no
+  longer shows the title Camp:, so the new entry fits.
 - Cast has a Scrolls view: when a character carries scrolls with spells it
   can cast, the Choose Spell line shows Cast Scrolls Exit. Scrolls (S) lists
   every spell on the character's scrolls in one list, by level, and casts
