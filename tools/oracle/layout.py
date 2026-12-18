@@ -33,6 +33,10 @@ SYSTEM_DATA = (0x43EC, 0x8800)       # the original's DS offsets of System's var
 # Turbo Pascal runtime names the oracle needs, and what they are called in the link map (uppercase).
 SYSTEM_VARS = {"randseed": "RANDSEED", "heap_org": "HEAPORG", "heap_ptr": "HEAPPTR", "soundmode": "SOUNDMODE"}
 
+# The sound unit's routines soundprobe.py calls: offsets in res03 (08AE) of the original. A patch that changes the
+# size of a routine before them moves them (fixes/clock-minutes.patch), so a rebuilt program's come from its map.
+SOUND_ROUTINES = {"PlaySound": 0x00DC, "SilenceSound": 0x017B, "SetSoundDriverIdle": 0x01A5}
+
 
 @dataclass
 class Layout:
@@ -45,6 +49,7 @@ class Layout:
     heap_org: int = 0x4400
     heap_ptr: int = 0x4404
     soundmode: int = 0x5372                      # the game's SoundMode (POOL.CFG line 2)
+    sound_routines: dict[str, int] = field(default_factory=lambda: dict(SOUND_ROUTINES))   # offsets in res03
     wheel_table: int = 0x0000                    # DS offset of the code wheel table (whitepaper 5.12)
     stubs: dict[str, int] | None = None          # overlay id -> load-relative stub paragraph; None: re/units.toml
     # resident code ranges for `trace.locate`: (lo, hi, out_seg, unit id, base), load-relative linear;
@@ -87,6 +92,10 @@ def rebuilt(build_dir: Path | None = None) -> Layout:
         if pub not in pubs:
             raise ValueError("the link map has no public %s" % pub)
         setattr(lay, attr, pubs[pub][1])
+    for name in SOUND_ROUTINES:
+        if name.upper() not in pubs:
+            raise ValueError("the link map has no public %s" % name.upper())
+        lay.sound_routines[name] = pubs[name.upper()][1]
     # the code wheel table is the program's first typed constant (DS:0002; the original's table base DS:0000
     # is two bytes below it): a `dsXXXX` global named by its original offset
     if "DS0002" in pubs:

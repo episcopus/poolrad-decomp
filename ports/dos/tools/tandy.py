@@ -17,7 +17,8 @@ No key is typed: the port goes from the titles to the menu by itself, the origin
   1. every run shows the Tandy 320x200 mode;
   2. the port's last screen is the original's character menu (the sting run's last screen), pixel for pixel;
   3. the port never shows the original's wheel question (its last screen);
-  4. every title screen the original shows, the port shows too, pixel for pixel.
+  4. every title screen the original shows, the port shows too, pixel for pixel; one of them, the credits, may
+     differ in the text rows credits.patch rewrites (the version line and the programming block), and only there.
 
 The title screens play no sound, so sound is not checked here: sessions.py compares every write to the Tandy
 chip of 18 sessions, and build.py shows the sound driver (res03) is the original's code.
@@ -54,6 +55,7 @@ PLAY_CYCLES = 400                             # DOSBox-X cycles for the feel of 
 TANDY_CFG = b"T\r\nT\r\nC:\\POOLRAD\\\r\nC:\\POOLRAD\\SAVE\\\r\nF\r\n"   # video, sound, game path, save path, (as shipped)
 
 
+CREDITS_ROWS = (48, 104)                      # the pixel rows of the credits screen credits.patch changes (text rows 6 to 12)
 DEEP_KEYS = "l a left left right right right v esc a esc"   # load game A, turn, a character sheet, the area map
 DEEP_WAIT, DEEP_PACE = 60, 6                               # seconds before the first key (the titles), between keys
 DEEP_STEADY = 8                                            # frames (2 s) a reference screen is held to count: a faster
@@ -159,6 +161,12 @@ def pixels(p: Path) -> tuple:
     return im.size, im.tobytes()
 
 
+def outside_credits(p: tuple) -> tuple:
+    """A 320x200 screen without the rows credits.patch changes."""
+    (w, h), b = p
+    return (w, h), b[:CREDITS_ROWS[0] * w * 3] + b[CREDITS_ROWS[1] * w * 3:]
+
+
 def deep(seconds: int) -> int:
     """--deep: the reference and the game, the same keys; the reference's steady screens must all be the game's."""
     ref_exe, ref_ovr = PORT / "build/ref/POOL.EXE", PORT / "build/ref/POOL.OVR"
@@ -246,9 +254,15 @@ def main(argv=None) -> int:
           shots["original"][-1].relative_to(ROOT))
     port_set = set(px["port"])
     titles = [(f, p) for f, p in zip(shots["original"][:-1], px["original"][:-1]) if p[0] == (320, 200)]
-    missing = [f for f, p in titles if p not in port_set]
-    check(bool(titles) and not missing, "port shows all %d title screens of the original pixel for pixel%s" % (
-        len(titles), "" if not missing else " (missing: %s)" % ", ".join(f.name for f in missing[:5])))
+    missing = [(f, p) for f, p in titles if p not in port_set]
+    rest = {outside_credits(p) for p in port_set if p[0] == (320, 200)}
+    credits = [f for f, p in missing if outside_credits(p) in rest]
+    if len(credits) == 1:
+        missing = [(f, p) for f, p in missing if f != credits[0]]
+    missing = [f for f, p in missing]
+    check(bool(titles) and not missing, "port shows all %d title screens of the original pixel for pixel%s%s" % (
+        len(titles), " (%s, the credits, but for the rows of credits.patch)" % credits[0].name if len(credits) == 1 else "",
+        "" if not missing else " (missing: %s)" % ", ".join(f.name for f in missing[:5])))
     print("tandy: %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 

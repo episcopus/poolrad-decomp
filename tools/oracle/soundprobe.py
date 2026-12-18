@@ -40,7 +40,6 @@ TUNES = 20                       # tune indices 1..20 of the driver's tables (wh
 SECOND = 1_000_000               # instructions per virtual second (the oracle's clock model)
 BOOT_INSNS = 60_000_000
 SENT_SEG, SENT_RET, SENT_IDLE = 0xF000, 0x8000, 0x8004   # a return address, and `sti; hlt; jmp hlt`
-ROUTINES = {"PlaySound": 0x00DC, "SilenceSound": 0x017B, "SetSoundDriverIdle": 0x01A5}
 FLAG_IF = 0x0200
 
 
@@ -87,7 +86,7 @@ class Probe:
         m.push(SENT_SEG)                           # far return address
         m.push(SENT_RET)
         m.set("cs", self.seg)
-        m.set("ip", ROUTINES[name])
+        m.set("ip", layout.current().sound_routines[name])
         m.set("flags", m.get("flags") | FLAG_IF)
         reason = m.run(10 * SECOND)
         if reason != "probe-return":
